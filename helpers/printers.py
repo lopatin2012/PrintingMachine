@@ -14,6 +14,65 @@ logger = logging.getLogger(__name__)
 # Целевая длина УИП (DataMatrix): GTIN 14 + дата 6 + серийная часть 12 = 32 знака.
 UIP_TARGET_LENGTH = 32
 
+# В DataMatrix {UIP} после артикула всегда добавляются 7 нулей — так код
+# строится на терминале/в системе маркировки.
+UIP_ARTICLE_ZEROS = '0' * 7
+
+# Разделитель GS (ASCII 29) между полями GS1-строки {UIP}. В DataMatrix он
+# кодируется как FNC1 (services/datamatrix_renderer.py:_encode_gs1).
+UIP_GS = '\x1d'
+
+
+def build_uip_datamatrix(
+    gtin: str,
+    gtin_unit: str,
+    article: str,
+    marking_gs1: str,
+    box: str,
+) -> str:
+    """Содержимое DataMatrix {UIP} — GS1-строка элементов без скобок:
+
+    (01) GTIN групповой упаковки
+    (11) дата выработки ГГММДД
+    (10) партия = артикул + 7 нулей
+    (21) номер коробки (5 знаков)
+    (90) GTIN потребительской упаковки
+
+    Поля (10) и (21) переменной длины, поэтому после них добавляется GS
+    (FNC1), иначе сканер склеит их со следующим AI.
+    """
+    return (
+        f'01{(gtin or "").strip()}'
+        f'11{marking_gs1}'
+        f'10{(article or "").strip()}{UIP_ARTICLE_ZEROS}'
+        f'{UIP_GS}21{box}'
+        f'{UIP_GS}90{(gtin_unit or "").strip()}'
+    )
+
+
+def build_uip_codes(
+    *,
+    gtin: str,
+    gtin_unit: str,
+    article: str,
+    marking_date: date,
+    amount: int,
+    first_box: int = 1,
+) -> list[str]:
+    """Коды {UIP} для выгрузки в TXT/PDF (по одному на коробку).
+
+    Используется, когда внешний сервис кодов не нужен: содержимое DataMatrix
+    собирается локально из данных продукта и даты маркировки, как при печати.
+    """
+    gs1_marking = marking_date.strftime('%y%m%d')
+    return [
+        build_uip_datamatrix(
+            gtin or '', gtin_unit or '', article or '',
+            gs1_marking, f'{box:05d}',
+        )
+        for box in range(first_box, first_box + max(0, amount))
+    ]
+
 
 def process_uip_batch(batch: str, length: int = 12) -> str:
     """
@@ -194,6 +253,9 @@ PLACEHOLDER_INFO = [
     ('{uip_article}', 'Артикул продукта'),
     ('{uip_marking_date}', 'Дата производства в УИП (ГГММДД)'),
     ('{uip_batch}', 'Серийная часть УИП (партия или нули)'),
+    ('{UIP}', 'DataMatrix (GS1): (01) GTIN групповой упаковки, '
+              '(11) дата ГГММДД, (10) артикул + 7 нулей, '
+              '(21) номер коробки (5 знаков), (90) GTIN единицы продукции'),
     ('{gs1_128_marking_date}', 'GS1: дата маркировки (ГГММДД)'),
     ('{gs1_128_expiry_date}', 'GS1: срок годности (ГГММДД)'),
     ('{gs1_128_expiration_date}', 'GS1: срок годности, алиас (ГГММДД)'),
@@ -261,6 +323,9 @@ def compute_placeholder_values(
         '{uip_article}': clean_article,
         '{uip_marking_date}': gs1_marking,
         '{uip_batch}': uip_batch_value,
+        '{UIP}': build_uip_datamatrix(
+            clean_gtin, clean_gtin_unit, clean_article, gs1_marking, box_str,
+        ),
         '{gs1_128_marking_date}': gs1_marking,
         '{gs1_128_expiry_date}': gs1_expiration,
         '{gs1_128_expiration_date}': gs1_expiration,
@@ -305,6 +370,14 @@ def substitute_placeholders(
         {batch_number}            — номер партии как есть
         {datamatrix}              — код DataMatrix из внешнего сервиса
                                     (для шаблонов с is_print_gtin_unit)
+        {UIP}                     — содержимое DataMatrix — GS1-строка без
+                                    скобок: 01 + GTIN групповой упаковки,
+                                    11 + дата ГГММДД, 10 + артикул + 7 нулей,
+                                    GS, 21 + номер коробки (5 знаков), GS,
+                                    90 + GTIN единицы продукции. GS (FNC1)
+                                    нужен после полей переменной длины.
+                                    Перед печатью УИП проверяется в сервисе
+                                    маркировки (services/uip_service.py)
 
     Плейсхолдеры УИП (DataMatrix, формат GS1):
         {uip_gtin}                — GTIN единицы продукции (14 цифр)
@@ -388,6 +461,18 @@ def substitute_placeholders(
     box_str = f"{current_box:05d}"
     zpl_code = zpl_code.replace('{gs1_128_current_box}', box_str) # основное
     zpl_code = zpl_code.replace('{current_box}', box_str) # alias
+
+    # ── UIP: DataMatrix на всю упаковку ──────────────────────────────────────
+    # GS1-строка: (01) GTIN групповой упаковки, (11) дата ГГММДД,
+    # (10) артикул + 7 нулей, (21) номер коробки, (90) GTIN единицы.
+    # Поля (10)/(21) переменной длины — после них GS (FNC1). Это содержимое
+    # поля ^BX, которое затем растрируется в ^GF (services/datamatrix_renderer.py).
+    zpl_code = zpl_code.replace(
+        '{UIP}',
+        build_uip_datamatrix(
+            gtin or '', gtin_unit or '', article or '', gs1_marking, box_str,
+        ),
+    )
 
     # ── Человекочитаемые даты ДД.ММ.ГГ ──────────────────────────────────────
     marking_fmt = marking_date.strftime('%d.%m.%y')

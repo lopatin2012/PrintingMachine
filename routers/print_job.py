@@ -27,9 +27,16 @@ from services.datamatrix_service import (
     fetch_datamatrix_codes,
     fetch_datamatrix_codes_by_uuid,
 )
+from services.uip_service import (
+    UIPServiceError,
+    build_uip,
+    ensure_uip_active,
+    get_uip_state,
+)
 from helpers.printer_drivers import printer_type_label
 from helpers.printers import (
     build_product_zpl,
+    build_uip_codes,
     check_printer_status_async,
     printer_unavailable_message,
 )
@@ -88,6 +95,7 @@ async def printing_page(
 
     products_query = (
         select(Product)
+        .options(selectinload(Product.code_templates))
         .join(CodeTemplate, Product.id == CodeTemplate.product_id)
         .where(CodeTemplate.printer_id.in_(printer_ids), CodeTemplate.is_active == True)
         .order_by(desc(Product.created_at))
@@ -209,6 +217,28 @@ async def start_printing(
             url=f'/printing?error={quote(msg)}',
             status_code=status.HTTP_303_SEE_OTHER,
         )
+
+    # ── Проверка УИП (только шаблоны с плейсхолдером {UIP}) ──────────────────
+    # {UIP} печатается как DataMatrix на групповую упаковку. Перед печатью
+    # проверяем в сервисе маркировки, что УИП (GTIN единицы + дата ГГММДД +
+    # артикул) существует и не находится в статусе «Черновик» — только он
+    # запрещает печать. Шаблоны без {UIP} УИП не используют, поэтому сервис
+    # маркировки для них не опрашивается. Значения берём те же, что уйдут
+    # в подстановку (поля формы = данные продукта), иначе проверялся бы
+    # не тот УИП, который напечатается.
+    if '{UIP}' in (template.print_code or ''):
+        try:
+            await ensure_uip_active(
+                gtin_unit=gtin_unit,
+                marking_date=marking_date,
+                article=article,
+            )
+        except UIPServiceError as e:
+            logger.warning('Печать отменена (%s): %s', current_user.login, e)
+            return RedirectResponse(
+                url=f'/printing?error={quote(str(e))}',
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
 
     # ── DataMatrix из внешнего сервиса (по UUID продукта) ─────────────────────
     # Если в шаблоне включён флаг is_print_gtin_unit — запрашиваем коды
@@ -772,6 +802,67 @@ async def get_templates_for_product(
     }
 
 
+@router.get('/api/printing/uip-status')
+async def get_uip_status(
+        product_id: UUID,
+        template_id: Optional[UUID] = Query(
+            None, description='Шаблон; если не задан — активный шаблон продукта',
+        ),
+        marking_date: Optional[date] = Query(
+            None, description='Дата маркировки (YYYY-MM-DD); по умолчанию сегодня',
+        ),
+        db: AsyncSession = Depends(get_db),
+        current_user: User = Depends(get_current_user),
+):
+    """Статус УИП продукта в сервисе маркировки для бейджа в предпросмотре.
+
+    Отвечает всегда с HTTP 200: интерфейсу нужен не код ошибки, а состояние
+    УИП (найден / запрещён / сервис недоступен). Если в шаблоне нет ``{UIP}``,
+    возвращается ``{"applies": false}``.
+    """
+    product = await product_crud.get(db, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail='Продукт не найден')
+
+    template = None
+    if template_id:
+        template = await db.get(CodeTemplate, template_id)
+    if template is None:
+        template = (await db.execute(
+            select(CodeTemplate)
+            .where(
+                CodeTemplate.product_id == product_id,
+                CodeTemplate.is_active == True,
+            )
+            .order_by(desc(CodeTemplate.created_at))
+            .limit(1)
+        )).scalar_one_or_none()
+
+    if template is None or '{UIP}' not in (template.print_code or ''):
+        return {'applies': False}
+
+    try:
+        uip = build_uip(
+            product.gtin_unit or '',
+            marking_date or date.today(),
+            product.article or '',
+        )
+    except UIPServiceError as exc:
+        return {
+            'applies': True,
+            'uip': None,
+            'found': False,
+            'status': None,
+            'status_label': None,
+            'printable': False,
+            'state': 'error',
+            'message': str(exc),
+        }
+
+    state = await get_uip_state(uip)
+    return {'applies': True, **state}
+
+
 async def _load_codes_for_download(
         db: AsyncSession,
         product_id: UUID,
@@ -779,25 +870,23 @@ async def _load_codes_for_download(
         amount: int,
         template_id: Optional[UUID],
         current_user: User,
+        marking_date: Optional[date] = None,
+        first_box: int = 1,
 ):
     """Общая часть выгрузок кодов: доступ, шаблон и сами коды DataMatrix.
 
-    Проверяет, что у продукта задан UUID внешнего сервиса, что пользователь
-    имеет доступ к принтеру с активным шаблоном продукта, выбирает шаблон
-    (переданный ``template_id`` либо свежайший активный на доступном принтере)
-    и запрашивает коды у внешнего сервиса. Возвращает
-    ``(product, template, codes)``.
+    Проверяет, что пользователь имеет доступ к принтеру с активным шаблоном
+    продукта, выбирает шаблон (переданный ``template_id`` либо свежайший
+    активный на доступном принтере) и возвращает ``(product, template, codes)``.
+
+    Если в шаблоне есть ``{UIP}``, содержимое DataMatrix собирается локально
+    (``build_uip_codes``) — внешний UUID и сервис кодов не нужны. Иначе коды
+    запрашиваются у внешнего сервиса по ``Product.external_uuid``, и без него
+    выгрузка невозможна.
     """
     product = await product_crud.get(db, product_id)
     if not product:
         raise HTTPException(status_code=404, detail='Продукт не найден')
-
-    external_uuid = (product.external_uuid or '').strip()
-    if not external_uuid:
-        raise HTTPException(
-            status_code=400,
-            detail=f'У продукта "{product.name}" не задан UUID внешнего сервиса кодов',
-        )
 
     # Доступ: продукт должен иметь активный шаблон на доступном принтере.
     workshop_access = await db.execute(
@@ -856,6 +945,24 @@ async def _load_codes_for_download(
     if template is None:
         raise HTTPException(status_code=403, detail='Продукт недоступен для печати')
 
+    # Шаблон с {UIP}: код собирается локально, внешний сервис кодов не нужен.
+    if '{UIP}' in (template.print_code or ''):
+        return product, template, build_uip_codes(
+            gtin=product.gtin or '',
+            gtin_unit=product.gtin_unit or '',
+            article=product.article or '',
+            marking_date=marking_date or date.today(),
+            amount=amount,
+            first_box=first_box,
+        )
+
+    external_uuid = (product.external_uuid or '').strip()
+    if not external_uuid:
+        raise HTTPException(
+            status_code=400,
+            detail=f'У продукта "{product.name}" не задан UUID внешнего сервиса кодов',
+        )
+
     try:
         codes = await fetch_datamatrix_codes_by_uuid(
             external_uuid=external_uuid, amount_codes=amount,
@@ -879,17 +986,26 @@ async def download_codes_pdf(
         template_id: Optional[UUID] = Query(
             None, description='Шаблон, по которому определяется размер DataMatrix',
         ),
+        marking_date: Optional[date] = Query(
+            None, description='Дата маркировки для кодов {UIP} (YYYY-MM-DD)',
+        ),
+        first_box: int = Query(
+            1, ge=1, description='Номер первой коробки для кодов {UIP}',
+        ),
         db: AsyncSession = Depends(get_db),
         current_user: User = Depends(get_current_user),
 ):
-    """Скачать DataMatrix-коды продукта (по его внешнему UUID) в PDF.
+    """Скачать DataMatrix-коды продукта в PDF.
 
-    Коды запрашиваются у внешнего сервиса по `Product.external_uuid` — как при
-    печати. На каждый код формируется страница PDF с изображением DataMatrix.
+    Для шаблонов с ``{UIP}`` коды собираются локально по данным продукта,
+    дате маркировки и номерам коробок. Для остальных — запрашиваются у
+    внешнего сервиса по `Product.external_uuid` (как при печати). На каждый
+    код формируется страница PDF с изображением DataMatrix.
     """
     product, template, codes = await _load_codes_for_download(
         db, product_id, amount=amount, template_id=template_id,
-        current_user=current_user,
+        current_user=current_user, marking_date=marking_date,
+        first_box=first_box,
     )
 
     # Размер символа — как при печати: модуль из ^BX шаблона, разрешение
@@ -935,18 +1051,26 @@ async def download_codes_txt(
         template_id: Optional[UUID] = Query(
             None, description='Шаблон, к которому привязан продукт',
         ),
+        marking_date: Optional[date] = Query(
+            None, description='Дата маркировки для кодов {UIP} (YYYY-MM-DD)',
+        ),
+        first_box: int = Query(
+            1, ge=1, description='Номер первой коробки для кодов {UIP}',
+        ),
         db: AsyncSession = Depends(get_db),
         current_user: User = Depends(get_current_user),
 ):
-    """Скачать DataMatrix-коды продукта (по его внешнему UUID) в текстовый файл.
+    """Скачать DataMatrix-коды продукта в текстовый файл.
 
-    Один код на строку. Коды запрашиваются у внешнего сервиса по
-    `Product.external_uuid` — как при печати. Вызывается автоматически при
-    запуске печати DataMatrix-этикеток.
+    Один код на строку. Для шаблонов с ``{UIP}`` коды собираются локально;
+    для остальных запрашиваются у внешнего сервиса по `Product.external_uuid`
+    (как при печати). Вызывается автоматически при запуске печати
+    DataMatrix-этикеток.
     """
     product, _template, codes = await _load_codes_for_download(
         db, product_id, amount=amount, template_id=template_id,
-        current_user=current_user,
+        current_user=current_user, marking_date=marking_date,
+        first_box=first_box,
     )
 
     text = build_codes_text(codes)

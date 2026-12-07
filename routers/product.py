@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, text, desc
+from sqlalchemy.orm import selectinload
 
 from database import get_db
 from crud.product import ProductCRUD
@@ -120,7 +121,11 @@ async def product_page(
         )
 
     # Данные с пагинацией.
-    paginated_query = base_query.offset(offset).limit(per_page)
+    paginated_query = (
+        base_query
+        .options(selectinload(Product.code_templates))
+        .offset(offset).limit(per_page)
+    )
     result = await db.execute(paginated_query)
     products = result.scalars().all()
 

@@ -11,6 +11,8 @@ from datetime import date
 
 from helpers.printers import (
     PLACEHOLDER_INFO,
+    UIP_GS,
+    build_uip_codes,
     compute_placeholder_values,
     substitute_placeholders,
 )
@@ -117,6 +119,66 @@ def test_uip_batch_zeros_when_batch_excluded():
     )
     assert set(values['{uip_batch}']) == {'0'}
     assert len(values['{uip_batch}']) == 8
+
+
+def test_uip_datamatrix_value():
+    # {UIP}: (01) GTIN ГУ, (11) дата, (10) артикул+7 нулей, (21) коробка,
+    # (90) GTIN единицы; между (10)/(21) и (21)/(90) — GS.
+    values = compute_placeholder_values(ALL_TEMPLATE, **_kwargs())
+    expected = (
+        f'01{GTIN}1126030510{ARTICLE}0000000'
+        f'{UIP_GS}2100007{UIP_GS}90{GTIN_UNIT}'
+    )
+    assert values['{UIP}'] == expected
+
+
+def test_uip_datamatrix_substitution():
+    result = substitute_placeholders(
+        '^XA^BXN,10,200^FD{UIP}^FS^XZ', **_kwargs(current_box=1),
+    )
+    expected = (
+        f'01{GTIN}1126030510{ARTICLE}0000000'
+        f'{UIP_GS}2100001{UIP_GS}90{GTIN_UNIT}'
+    )
+    assert f'^FD{expected}^FS' in result
+    assert '{UIP}' not in result
+
+
+def test_uip_datamatrix_value_with_empty_gtin_unit():
+    values = compute_placeholder_values(
+        ALL_TEMPLATE, **_kwargs(gtin_unit=''),
+    )
+    assert values['{UIP}'] == (
+        f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100007{UIP_GS}90'
+    )
+
+
+def test_uip_datamatrix_is_recognized_as_gs1():
+    from services.datamatrix_renderer import is_gs1_data
+
+    values = compute_placeholder_values(ALL_TEMPLATE, **_kwargs())
+    assert is_gs1_data(values['{UIP}'])
+
+
+def test_build_uip_codes_per_box():
+    # Выгрузка TXT/PDF для шаблонов с {UIP}: по коду на коробку, начиная
+    # с first_box (в коде коробка — 5 знаков).
+    codes = build_uip_codes(
+        gtin=GTIN, gtin_unit=GTIN_UNIT, article=ARTICLE,
+        marking_date=MARK, amount=2, first_box=3,
+    )
+    expected = [
+        f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100003{UIP_GS}90{GTIN_UNIT}',
+        f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100004{UIP_GS}90{GTIN_UNIT}',
+    ]
+    assert codes == expected
+
+
+def test_build_uip_codes_empty_returns_empty_list():
+    assert build_uip_codes(
+        gtin=GTIN, gtin_unit=GTIN_UNIT, article=ARTICLE,
+        marking_date=MARK, amount=0,
+    ) == []
 
 
 def test_datamatrix_value_passed_through():

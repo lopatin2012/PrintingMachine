@@ -205,7 +205,10 @@
                 <!-- Правая колонка: предпросмотр -->
                 <div class="preview-column">
                     <div class="template-preview-section">
-                        <h3 class="preview-title">Предпросмотр этикетки</h3>
+                        <h3 class="preview-title">
+                            <span>Предпросмотр этикетки</span>
+                            <span class="uip-status-badge hidden" id="uipStatusBadge" tabindex="0"></span>
+                        </h3>
 
                         <!-- Панель действий предпросмотра -->
                         <div class="preview-actions">
@@ -482,6 +485,8 @@ document.getElementById('templateSelect').addEventListener('change', function() 
     const selectedOption = this.options[this.selectedIndex];
     if (!selectedOption || !selectedOption.value) {
         currentZplCode = null;
+        currentTemplateId = null;
+        hideUipStatus();
         return;
     }
 
@@ -521,6 +526,7 @@ document.getElementById('templateSelect').addEventListener('change', function() 
 
     // Генерируем предпросмотр для выбранного шаблона
     renderPreview({ useLiveData: false });
+    updateUipStatus();
 });
 
 // Вызывается при выборе принтера — синхронизируем блок «Принтер» в форме
@@ -774,6 +780,275 @@ function refreshPreviewFromForm() {
     renderPreview({ useLiveData: true });
 }
 
+// ─── СТАТУС УИП В СЕРВИСЕ МАРКИРОВКИ ────────────────────────────────────────
+
+let uipStatusRequestSeq = 0;
+let uipStatusData = null;
+let uipTooltipEl = null;
+// true, когда УИП в сервисе маркировки в статусе «Черновик» — печать запрещена
+let uipBlocksPrint = false;
+
+/**
+ * Блокирует/разблокирует кнопку «Напечатать» по статусу УИП.
+ * Блокировка не снимает кнопку с уже идущей отправки формы.
+ */
+function setUipPrintBlocked(blocked, reason) {
+    uipBlocksPrint = Boolean(blocked);
+
+    const btn = document.getElementById('printSubmitBtn');
+    if (!btn) return;
+
+    if (uipBlocksPrint) {
+        btn.disabled = true;
+        btn.title = reason || 'Печать запрещена: УИП в статусе «Черновик»';
+        btn.setAttribute('aria-disabled', 'true');
+        return;
+    }
+
+    const spinner = btn.querySelector('.btn-spinner');
+    const busy = spinner && !spinner.classList.contains('hidden');
+    if (!busy) btn.disabled = false;
+    btn.removeAttribute('title');
+    btn.removeAttribute('aria-disabled');
+}
+
+function hideUipStatus() {
+    const badge = document.getElementById('uipStatusBadge');
+    if (!badge) return;
+    uipStatusRequestSeq++;
+    uipStatusData = null;
+    setUipPrintBlocked(false);
+    badge.className = 'uip-status-badge hidden';
+    badge.textContent = '';
+    hideUipTooltip();
+}
+
+function setUipStatusBadge(kind, text) {
+    const badge = document.getElementById('uipStatusBadge');
+    if (!badge) return;
+    badge.className = `uip-status-badge ${kind}`;
+    badge.textContent = '';
+
+    const dot = document.createElement('span');
+    dot.className = 'uip-status-dot';
+    badge.appendChild(dot);
+
+    const label = document.createElement('span');
+    label.textContent = text;
+    badge.appendChild(label);
+}
+
+// ─── ПОДСКАЗКА К БЕЙДЖУ УИП ────────────────────────────────────────────────
+
+function uipTooltipSpan(className, text) {
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = text;
+    return span;
+}
+
+function buildUipTooltip() {
+    if (uipTooltipEl) return uipTooltipEl;
+
+    const el = document.createElement('div');
+    el.id = 'uipTooltip';
+    el.className = 'uip-tooltip';
+    el.setAttribute('role', 'tooltip');
+
+    const main = document.createElement('div');
+    main.className = 'uip-tooltip-main';
+
+    const title = document.createElement('div');
+    title.className = 'uip-tooltip-title';
+    title.textContent = 'УИП';
+    main.appendChild(title);
+
+    const content = document.createElement('div');
+    content.className = 'uip-tooltip-content';
+
+    const hint = document.createElement('div');
+    hint.className = 'uip-tooltip-hint';
+    hint.appendChild(uipTooltipSpan('uip-tooltip-gtin', 'GTIN(14)'));
+    hint.appendChild(document.createTextNode(' + '));
+    hint.appendChild(uipTooltipSpan('uip-tooltip-date', 'дата(6)'));
+    hint.appendChild(document.createTextNode(' + '));
+    hint.appendChild(uipTooltipSpan('uip-tooltip-party', 'партия(12)'));
+    content.appendChild(hint);
+
+    const number = document.createElement('div');
+    number.className = 'uip-tooltip-number';
+    content.appendChild(number);
+
+    main.appendChild(content);
+    el.appendChild(main);
+
+    const status = document.createElement('div');
+    status.className = 'uip-tooltip-status';
+    el.appendChild(status);
+
+    document.body.appendChild(el);
+    uipTooltipEl = el;
+    return el;
+}
+
+function renderUipTooltipNumber(uip) {
+    const number = uipTooltipEl?.querySelector('.uip-tooltip-number');
+    if (!number) return;
+    number.textContent = '';
+
+    const value = (uip || '').trim();
+    if (!value) {
+        number.textContent = '—';
+        return;
+    }
+
+    const segments = [
+        [0, 14, 'uip-tooltip-gtin'],
+        [14, 20, 'uip-tooltip-date'],
+        [20, 32, 'uip-tooltip-party'],
+    ];
+    segments.forEach(([start, end, className]) => {
+        if (value.length <= start) return;
+        number.appendChild(uipTooltipSpan(className, value.slice(start, end)));
+    });
+}
+
+function uipTooltipStatusKind(data) {
+    if (data.state === 'error' || data.state === 'not_found') return 'error';
+    if (data.status === 'draft') return 'draft';
+    if (data.status === 'registered') return 'success';
+    if (['closed', 'archived', 'deleted'].includes(data.status)) return 'error';
+    return 'warning';
+}
+
+function uipTooltipStatusText(data) {
+    if (data.state === 'error') return data.message || 'Не удалось проверить статус УИП';
+    if (data.state === 'not_found') return 'УИП не найден в системе';
+    return data.status_label || 'Статус неизвестен';
+}
+
+function positionUipTooltip(anchor) {
+    if (!uipTooltipEl) return;
+    const rect = anchor.getBoundingClientRect();
+    const width = uipTooltipEl.offsetWidth;
+    const height = uipTooltipEl.offsetHeight;
+
+    let left = rect.left;
+    let top = rect.bottom + 8;
+
+    if (left + width > window.innerWidth - 12) {
+        left = Math.max(12, window.innerWidth - width - 12);
+    }
+    if (top + height > window.innerHeight - 12) {
+        top = Math.max(12, rect.top - height - 8);
+    }
+
+    uipTooltipEl.style.left = `${left}px`;
+    uipTooltipEl.style.top = `${top}px`;
+}
+
+function showUipTooltip() {
+    const badge = document.getElementById('uipStatusBadge');
+    if (!badge || !uipStatusData || badge.classList.contains('hidden')) return;
+
+    const el = buildUipTooltip();
+    renderUipTooltipNumber(uipStatusData.uip);
+
+    const status = el.querySelector('.uip-tooltip-status');
+    status.textContent = uipTooltipStatusText(uipStatusData);
+    status.className = `uip-tooltip-status ${uipTooltipStatusKind(uipStatusData)}`;
+
+    el.classList.add('is-open');
+    positionUipTooltip(badge);
+}
+
+function hideUipTooltip() {
+    if (uipTooltipEl) uipTooltipEl.classList.remove('is-open');
+}
+
+(function initUipTooltip() {
+    const badge = document.getElementById('uipStatusBadge');
+    if (!badge) return;
+    badge.addEventListener('mouseenter', showUipTooltip);
+    badge.addEventListener('mouseleave', hideUipTooltip);
+    badge.addEventListener('focus', showUipTooltip);
+    badge.addEventListener('blur', hideUipTooltip);
+    window.addEventListener('scroll', hideUipTooltip, true);
+    window.addEventListener('resize', hideUipTooltip);
+})();
+
+// Запрашивает у сервиса маркировки статус УИП для выбранного шаблона и
+// показывает его бейджем в правом углу заголовка предпросмотра.
+async function updateUipStatus() {
+    const badge = document.getElementById('uipStatusBadge');
+    if (!badge) return;
+
+    const productId  = document.getElementById('selectedProductId')?.value;
+    const templateId = currentTemplateId;
+    if (!productId || !templateId) {
+        hideUipStatus();
+        return;
+    }
+
+    // Шаблон без {UIP} не печатает УИП: не обращаемся в сервис маркировки,
+    // не показываем бейдж и не блокируем печать.
+    if (!currentZplCode || !currentZplCode.includes('{UIP}')) {
+        hideUipStatus();
+        return;
+    }
+
+    const seq = ++uipStatusRequestSeq;
+    uipStatusData = null;
+    hideUipTooltip();
+    setUipPrintBlocked(false);
+    setUipStatusBadge('uip-status-muted', 'УИП: проверка…');
+
+    const params = new URLSearchParams({
+        product_id: productId,
+        template_id: templateId,
+    });
+    const markingDate = document.getElementById('markingDate')?.value;
+    if (markingDate) params.set('marking_date', markingDate);
+
+    try {
+        const resp = await fetch(`/api/printing/uip-status?${params.toString()}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (seq !== uipStatusRequestSeq) return;  // устаревший ответ
+
+        if (!data.applies) {
+            hideUipStatus();
+            return;
+        }
+
+        uipStatusData = data;
+
+        const statusText = data.status_label || (data.found ? 'неизвестен' : 'не найден');
+
+        if (data.state === 'ok') {
+            setUipStatusBadge('uip-status-ok', `УИП: ${statusText}`);
+            setUipPrintBlocked(false);
+        } else if (data.state === 'forbidden' || data.state === 'not_found') {
+            setUipStatusBadge('uip-status-bad', `УИП: ${statusText}`);
+            // Печать запрещена, только если УИП в статусе «Черновик»
+            // (state === 'forbidden'). Для «не найден» кнопку не блокируем:
+            // бэкенд сам отклонит запуск с понятной ошибкой.
+            setUipPrintBlocked(
+                data.state === 'forbidden',
+                `Печать запрещена: УИП в статусе «${statusText}»`
+            );
+        } else {
+            setUipStatusBadge('uip-status-warn', 'УИП: сервис недоступен');
+            setUipPrintBlocked(false);
+        }
+    } catch (err) {
+        if (seq !== uipStatusRequestSeq) return;
+        console.error('Ошибка проверки статуса УИП:', err);
+        setUipStatusBadge('uip-status-warn', 'УИП: сервис недоступен');
+        setUipPrintBlocked(false);
+    }
+}
+
 function closePrintForm() {
     document.getElementById('printFormContainer').classList.add('hidden');
     document.getElementById('printForm').reset();
@@ -783,6 +1058,7 @@ function closePrintForm() {
     currentTemplateId = null;
     currentUipIncludeBatch = true;
     currentIsPrintGtinUnit = false;
+    hideUipStatus();
 }
 
 // ─── РАСЧЁТЫ ─────────────────────────────────────────────────────────────────
@@ -801,7 +1077,10 @@ function setupBoxCountCalculation() {
 }
 
 function setupExpirationCalculation() {
-    document.getElementById('markingDate').addEventListener('change', calculateExpirationDate);
+    document.getElementById('markingDate').addEventListener('change', function () {
+        calculateExpirationDate();
+        updateUipStatus();
+    });
 }
 
 function calculateExpirationDate() {
@@ -820,6 +1099,11 @@ function setupFormValidation() {
     const submitBtn = document.getElementById('printSubmitBtn');
     if (!form || !submitBtn) return;
     form.addEventListener('submit', async function (e) {
+        if (uipBlocksPrint) {
+            e.preventDefault();
+            alert('Печать запрещена: УИП в сервисе маркировки находится в статусе «Черновик».');
+            return;
+        }
         const firstBox    = parseInt(document.getElementById('firstBox').value)  || 0;
         const lastBox     = parseInt(document.getElementById('lastBox').value)   || 0;
         const batchNumber = document.getElementById('batchNumber').value.trim();
@@ -877,11 +1161,12 @@ async function checkPrinterAvailable(printerId) {
 function resetPrintSubmitButton() {
     const btn = document.getElementById('printSubmitBtn');
     if (!btn) return;
-    btn.disabled = false;
+    btn.disabled = uipBlocksPrint;
     const text = btn.querySelector('.btn-text');
     if (text) text.textContent = 'Напечатать';
     const spinner = btn.querySelector('.btn-spinner');
     if (spinner) spinner.classList.add('hidden');
+    if (!uipBlocksPrint) btn.removeAttribute('title');
 }
 
 // ─── ОСТАНОВКА ЗАДАНИЯ ───────────────────────────────────────────────────────
@@ -1077,6 +1362,10 @@ async function downloadCodesPdf() {
         const templateId = currentTemplateId
             || document.getElementById('templateSelect')?.value;
         if (templateId) params.set('template_id', templateId);
+        // Для шаблонов с {UIP}: коды собираются из даты и номеров коробок.
+        params.set('first_box', firstBox);
+        const markingDate = document.getElementById('markingDate')?.value;
+        if (markingDate) params.set('marking_date', markingDate);
         const resp = await fetch(`/api/printing/codes/pdf?${params.toString()}`);
         if (!resp.ok) {
             let msg = `Ошибка ${resp.status}`;
@@ -1129,6 +1418,10 @@ async function downloadCodesTxt() {
         const templateId = currentTemplateId
             || document.getElementById('templateSelect')?.value;
         if (templateId) params.set('template_id', templateId);
+        // Для шаблонов с {UIP}: коды собираются из даты и номеров коробок.
+        params.set('first_box', firstBox);
+        const markingDate = document.getElementById('markingDate')?.value;
+        if (markingDate) params.set('marking_date', markingDate);
         const resp = await fetch(`/api/printing/codes/txt?${params.toString()}`);
         if (!resp.ok) {
             let msg = `Ошибка ${resp.status}`;

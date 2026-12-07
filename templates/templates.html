@@ -692,6 +692,9 @@ function closeTemplateForm() {
 let previewRotation = 0;
 let previewImageUrl = null;
 let currentPreviewCode = '';
+let previewRequestSeq = 0;
+let previewAbortController = null;
+let previewDebounceTimer = null;
 
 /** Открывает предпросмотр из строки таблицы */
 function previewTemplateFromRow(button, id, name) {
@@ -765,8 +768,19 @@ function resetPreviewParams() {
     if (boxEl) boxEl.value = '1';
 }
 
-/** Отправляет запрос на сервер для генерации изображения этикетки */
+/** Ставит рендер в очередь с небольшой задержкой (склеивает частые изменения). */
 function renderPreviewWithParams() {
+    clearTimeout(previewDebounceTimer);
+    previewDebounceTimer = setTimeout(renderPreviewWithParamsNow, 250);
+}
+
+/** Отправляет запрос на сервер для генерации изображения этикетки */
+function renderPreviewWithParamsNow() {
+    const requestSeq = ++previewRequestSeq;
+    if (previewAbortController) previewAbortController.abort();
+    const controller = new AbortController();
+    previewAbortController = controller;
+
     console.log('рендер превью');
     const code = currentPreviewCode;
     if (!code) {
@@ -832,9 +846,11 @@ function renderPreviewWithParams() {
             uip_include_batch: uipIncludeBatch,
             disable_dm_positioning: disableDmPositioning,
 
-        })
+        }),
+        signal: controller.signal,
     })
     .then(response => {
+        if (response.status === 499) throw new Error('Запрос отменён');
         if (!response.ok) throw new Error(`Ошибка ${response.status}: ${response.statusText}`);
         // Раскладка DataMatrix для перетаскивания (заголовок от бэкенда).
         let layout = null;
@@ -846,12 +862,14 @@ function renderPreviewWithParams() {
         return response.blob().then(blob => ({ blob, layout }));
     })
     .then(({ blob, layout }) => {
+        if (requestSeq !== previewRequestSeq) return;
         if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
         previewImageUrl = URL.createObjectURL(blob);
         showPreviewImage(previewImageUrl, layout);
         document.getElementById('previewControls').style.display = 'flex';
     })
     .catch(error => {
+        if (error.name === 'AbortError' || requestSeq !== previewRequestSeq) return;
         console.error('Ошибка предпросмотра:', error);
         document.getElementById('previewContent').innerHTML = `
             <div class="preview-error">

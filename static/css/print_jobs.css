@@ -338,6 +338,107 @@
     gap: 10px;
 }
 
+/* Бейдж статуса УИП в сервисе маркировки (правый угол заголовка) */
+.uip-status-badge {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: default;
+}
+
+.uip-status-badge.hidden { display: none; }
+
+.uip-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    flex: 0 0 auto;
+}
+
+.uip-status-ok      { background: #e8f5e9; color: #1b5e20; border-color: #a5d6a7; }
+.uip-status-bad     { background: #ffebee; color: #b71c1c; border-color: #ef9a9a; }
+.uip-status-warn    { background: #fff8e1; color: #8d6e00; border-color: #ffe082; }
+.uip-status-muted   { background: #eceff1; color: #546e7a; border-color: #cfd8dc; }
+
+/* Подсказка к бейджу УИП: расшифровка GTIN / даты / партии и статус */
+.uip-tooltip {
+    position: fixed;
+    z-index: 10000;
+    display: none;
+    width: fit-content;
+    min-width: 340px;
+    max-width: calc(100vw - 24px);
+    padding: 14px 18px;
+    border-radius: 10px;
+    background: #1c2b4a;
+    color: #ffffff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    font-size: 14px;
+    line-height: 1.5;
+    pointer-events: none;
+}
+
+.uip-tooltip.is-open { display: block; }
+
+.uip-tooltip-main {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.uip-tooltip-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.uip-tooltip-title {
+    flex: 0 0 auto;
+    font-size: 22px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.uip-tooltip-hint {
+    margin-bottom: 8px;
+    color: #c9d4ea;
+    font-size: 15px;
+}
+
+.uip-tooltip-number {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 17px;
+    letter-spacing: 0.02em;
+    word-break: break-all;
+}
+
+.uip-tooltip-gtin  { color: #4da3ff; }
+.uip-tooltip-date  { color: #ffc107; }
+.uip-tooltip-party { color: #ff5c8a; }
+
+.uip-tooltip-status {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 18px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.uip-tooltip-status.success { color: #75e2a4; }
+.uip-tooltip-status.warning { color: #ffd166; }
+.uip-tooltip-status.error   { color: #ff8b8b; }
+.uip-tooltip-status.draft   { color: #b9c2d0; }
+
 .preview-actions {
     display: flex;
     gap: 12px;
