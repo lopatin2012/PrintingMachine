@@ -146,7 +146,19 @@ def test_check_not_found_uses_detail():
         _run(check_uip_status(UIP))
 
 
-def test_check_inactive_uip_reports_status():
+def test_check_inactive_draft_allowed_by_default():
+    """Черновик (404) не мешает печати, пока UIP_BLOCK_DRAFT выключен."""
+    payload = {
+        'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
+        'is_active': False, 'detail': 'УИП находится в статусе черновика',
+    }
+    _FakeClient.response = _FakeResponse(payload, status_code=404)
+
+    assert _run(check_uip_status(UIP)) == payload
+
+
+def test_check_inactive_draft_reports_status_when_block_enabled(monkeypatch):
+    monkeypatch.setattr(svc, 'UIP_BLOCK_DRAFT', True)
     _FakeClient.response = _FakeResponse(
         {'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
          'is_active': False, 'detail': 'УИП находится в статусе черновика'},
@@ -192,7 +204,23 @@ def test_state_ok_for_registered():
     assert UIP in state['message']
 
 
-def test_state_forbidden_for_draft_in_404():
+def test_state_ok_for_draft_in_404_when_block_disabled():
+    _FakeClient.response = _FakeResponse(
+        {'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
+         'is_active': False, 'detail': 'УИП находится в статусе черновика'},
+        status_code=404,
+    )
+
+    state = _run(get_uip_state(UIP))
+
+    assert state['state'] == 'ok'
+    assert state['printable'] is True
+    assert state['status'] == 'draft'
+    assert state['status_label'] == 'Черновик'
+
+
+def test_state_forbidden_for_draft_in_404_when_block_enabled(monkeypatch):
+    monkeypatch.setattr(svc, 'UIP_BLOCK_DRAFT', True)
     _FakeClient.response = _FakeResponse(
         {'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
          'is_active': False, 'detail': 'УИП находится в статусе черновика'},
@@ -204,7 +232,6 @@ def test_state_forbidden_for_draft_in_404():
     assert state['state'] == 'forbidden'
     assert state['printable'] is False
     assert state['status'] == 'draft'
-    assert state['status_label'] == 'Черновик'
 
 
 def test_state_not_found_without_status():
@@ -221,7 +248,19 @@ def test_state_not_found_without_status():
     assert 'не найден' in state['message']
 
 
-def test_state_forbidden_for_draft_in_200():
+def test_state_ok_for_draft_when_block_disabled():
+    """По умолчанию запрет черновика выключен: печать разрешена."""
+    _FakeClient.response = _FakeResponse({'status': 'draft'})
+
+    state = _run(get_uip_state(UIP))
+
+    assert state['state'] == 'ok'
+    assert state['printable'] is True
+    assert state['status_label'] == 'Черновик'
+
+
+def test_state_forbidden_for_draft_when_block_enabled(monkeypatch):
+    monkeypatch.setattr(svc, 'FORBIDDEN_UIP_STATUSES', frozenset({'draft'}))
     _FakeClient.response = _FakeResponse({'status': 'draft'})
 
     state = _run(get_uip_state(UIP))
@@ -252,7 +291,7 @@ def test_state_error_for_empty_number():
 @pytest.mark.parametrize('status', sorted(
     set(svc.UIP_STATUS_LABELS) - svc.FORBIDDEN_UIP_STATUSES
 ))
-def test_ensure_allows_all_statuses_except_draft(status):
+def test_ensure_allows_statuses_not_forbidden(status):
     _FakeClient.response = _FakeResponse({'status': status})
     data = _run(ensure_uip_active(
         gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
@@ -261,7 +300,29 @@ def test_ensure_allows_all_statuses_except_draft(status):
     assert _FakeClient.last_get['url'].endswith(f'/status_parties/{UIP}/')
 
 
-def test_ensure_rejects_draft():
+def test_ensure_allows_draft_by_default():
+    """Пока запрет черновика отключён, задание печати не блокируется."""
+    _FakeClient.response = _FakeResponse({'status': 'draft'})
+    data = _run(ensure_uip_active(
+        gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
+    ))
+    assert data['status'] == 'draft'
+
+
+def test_ensure_allows_inactive_draft_by_default():
+    """404 с черновиком — печать разрешена, пока запрет выключен."""
+    _FakeClient.response = _FakeResponse(
+        {'status': 'draft', 'status_display': 'Черновик', 'is_active': False},
+        status_code=404,
+    )
+    data = _run(ensure_uip_active(
+        gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
+    ))
+    assert data['status'] == 'draft'
+
+
+def test_ensure_rejects_draft_when_block_enabled(monkeypatch):
+    monkeypatch.setattr(svc, 'FORBIDDEN_UIP_STATUSES', frozenset({'draft'}))
     _FakeClient.response = _FakeResponse({'status': 'draft'})
     with pytest.raises(UIPServiceError, match='Черновик'):
         _run(ensure_uip_active(

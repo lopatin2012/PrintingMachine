@@ -47,10 +47,15 @@ _state_cache: dict[str, tuple[float, dict]] = {}
 
 UIP_STATUS_PATH = '/uip/api/v1/status_parties/{number}/'
 
-# Печать разрешена при любом статусе, кроме черновика: УИП должен быть
-# зарегистрирован в системе (Зарегистрирован / Зарезервирован /
-# Перезарезервирован / Закрыт / В архиве и т. п.).
-FORBIDDEN_UIP_STATUSES = frozenset({'draft'})
+# Запрещать ли печать, если УИП находится в статусе «Черновик».
+# По умолчанию запрет выключен (черновик можно печатать). Чтобы вернуть
+# запрет, задайте UIP_BLOCK_DRAFT=1 в окружении.
+UIP_BLOCK_DRAFT = os.getenv('UIP_BLOCK_DRAFT', '0').strip().lower() in (
+    '1', 'true', 'yes', 'on',
+)
+FORBIDDEN_UIP_STATUSES = (
+    frozenset({'draft'}) if UIP_BLOCK_DRAFT else frozenset()
+)
 
 # Русские подписи статусов (как в app_report.models.PartyStatusChoices).
 UIP_STATUS_LABELS = {
@@ -151,6 +156,13 @@ async def check_uip_status(uip: str) -> dict:
     status_code, data = await _fetch_status(number)
 
     if status_code == 404:
+        status = data.get('status') if isinstance(data, dict) else None
+        if status == 'draft' and not UIP_BLOCK_DRAFT:
+            logger.warning(
+                'УИП %s не активен (черновик), но печать разрешена: '
+                'UIP_BLOCK_DRAFT=0', number,
+            )
+            return data
         raise UIPServiceError(_not_found_message(number, data))
 
     if status_code >= 400:
@@ -180,7 +192,8 @@ async def get_uip_state(uip: str) -> dict:
         found        — найден ли УИП в сервисе;
         status       — код статуса (registered, draft, ...);
         status_label — русская подпись статуса;
-        printable    — разрешена ли печать (все статусы, кроме черновика);
+        printable    — разрешена ли печать (по умолчанию черновик разрешён;
+                       запрет включается через UIP_BLOCK_DRAFT);
         state        — ok / forbidden / not_found / error;
         message      — пояснение для подсказки.
     """
@@ -235,6 +248,16 @@ async def _get_uip_state_uncached(number: str) -> dict:
         state['status_label'] = status_display
 
     if status_code == 404:
+        if status == 'draft' and not UIP_BLOCK_DRAFT:
+            # Черновик не активен в сервисе, но запрет печати отключён:
+            # показываем статус, однако не блокируем печать.
+            state['printable'] = True
+            state['state'] = 'ok'
+            state['message'] = (
+                f'УИП {number} в сервисе маркировки в статусе '
+                f'«{state["status_label"]}» (не активен) — печать разрешена.'
+            )
+            return state
         state['message'] = _not_found_message(number, data)
         state['state'] = 'forbidden' if status else 'not_found'
         return state
