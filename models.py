@@ -23,8 +23,8 @@ class Workshop(Base):
     created_at = Column(MoscowDateTime(), server_default=func.now(), comment='Дата добавления')
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now(), comment='Дата редактирования')
 
-    lines = relationship('Line', back_populates='workshop', lazy='selectin', cascade='all, delete-orphan')
-    workshop_users = relationship('WorkshopUser', back_populates='workshop', lazy='selectin', cascade='all, delete-orphan')
+    lines = relationship('Line', back_populates='workshop', cascade='all, delete-orphan')
+    workshop_users = relationship('WorkshopUser', back_populates='workshop', cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<Workshop(id={self.id}, name={self.name})>'
@@ -44,8 +44,8 @@ class Line(Base):
 
     workshop = relationship('Workshop', back_populates='lines', lazy='selectin')
 
-    printers = relationship('Printer', back_populates='line', lazy='selectin', cascade='all, delete-orphan')
-    workshop_users = relationship('WorkshopUser', back_populates='line', lazy='selectin', cascade='all, delete-orphan')
+    printers = relationship('Printer', back_populates='line', cascade='all, delete-orphan')
+    workshop_users = relationship('WorkshopUser', back_populates='line', cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<Line(id={self.id}, name={self.name}, workshop_id={self.workshop_id})>'
@@ -72,8 +72,8 @@ class Printer(Base):
 
     line = relationship('Line', back_populates='printers', lazy='selectin')
 
-    code_templates = relationship('CodeTemplate', back_populates='printer', lazy='selectin', cascade='all, delete-orphan')
-    print_jobs = relationship('PrintJob', back_populates='printer', lazy='selectin', cascade='all, delete-orphan')
+    code_templates = relationship('CodeTemplate', back_populates='printer', cascade='all, delete-orphan')
+    print_jobs = relationship('PrintJob', back_populates='printer', cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<Printer(id={self.id}, name={self.name}, ip={self.ip_address})>'
@@ -93,7 +93,7 @@ class Role(Base):
     created_at = Column(MoscowDateTime(), server_default=func.now(), comment='Дата добавления')
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now(), comment='Дата редактирования')
 
-    users = relationship('User', back_populates='role', lazy='selectin', cascade='all, delete-orphan')
+    users = relationship('User', back_populates='role', cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<Role(id={self.id}, name={self.name})>'
@@ -116,8 +116,8 @@ class User(Base):
 
     role = relationship('Role', back_populates='users', lazy='selectin')
 
-    workshop_users = relationship('WorkshopUser', back_populates='user', lazy='selectin', cascade='all, delete-orphan')
-    print_jobs = relationship('PrintJob', back_populates='user', lazy='selectin', cascade='all, delete-orphan')
+    workshop_users = relationship('WorkshopUser', back_populates='user', cascade='all, delete-orphan')
+    print_jobs = relationship('PrintJob', back_populates='user', cascade='all, delete-orphan')
 
     def __repr__(self):
         role_name = self.role.name if self.role else f'role_id={self.role_id}'
@@ -141,8 +141,8 @@ class Product(Base):
     created_at = Column(MoscowDateTime(), server_default=func.now())
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now())
 
-    code_templates = relationship('CodeTemplate', back_populates='product', lazy='selectin', cascade='all, delete-orphan')
-    print_jobs = relationship('PrintJob', back_populates='product', lazy='selectin', cascade='all, delete-orphan')
+    code_templates = relationship('CodeTemplate', back_populates='product', cascade='all, delete-orphan')
+    print_jobs = relationship('PrintJob', back_populates='product', cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<Product(id={self.id}, name={self.name}, article={self.article})>'
@@ -170,7 +170,7 @@ class CodeTemplate(Base):
     printer = relationship('Printer', back_populates='code_templates', lazy='selectin')
     product = relationship('Product', back_populates='code_templates', lazy='selectin')
 
-    print_jobs = relationship('PrintJob', back_populates='template', lazy='selectin', cascade='all, delete-orphan')
+    print_jobs = relationship('PrintJob', back_populates='template', cascade='all, delete-orphan')
 
     def __repr__(self):
         return f'<CodeTemplate(id={self.id}, name={self.name})>'

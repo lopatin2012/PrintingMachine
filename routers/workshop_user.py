@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 
 from database import get_db
 from crud.workshop_user import WorkshopUserCRUD
@@ -56,6 +57,7 @@ async def workshop_user_page(
     # Получаем все цеха с линиями для фильтра и выпадающего списка
     workshops_result = await db.execute(
         select(Workshop)
+        .options(selectinload(Workshop.lines))
         .order_by(Workshop.name)
     )
     workshops = workshops_result.scalars().all()

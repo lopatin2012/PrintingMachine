@@ -7,6 +7,7 @@ import subprocess
 import sys
 from datetime import datetime
 from contextlib import asynccontextmanager
+from functools import lru_cache
 
 from fastapi import FastAPI, Request, status, Depends
 from fastapi.staticfiles import StaticFiles
@@ -136,6 +137,11 @@ app = FastAPI(
 
 # Middleware.
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+
+# Сжатие HTML/JSON: страницы со списками весят 100–200 КБ, gzip уменьшает их
+# в 5–10 раз. Статика и PNG меньше порога и не сжимаются.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # Разрешённые домены для CORS (переменная ALLOWED_ORIGINS, через запятую).
 # По умолчанию список пуст — CORS отключён, работают только same-origin запросы
@@ -185,6 +191,16 @@ app.include_router(role.router)
 async def favicon():
     return FileResponse(favicon_path)
 
+# Проверка стандартного пароля — дорогая (Argon2), поэтому кешируем результат
+# по хешу: на каждый заход на главную страницу повторно хеш не проверяем.
+@lru_cache(maxsize=128)
+def _is_default_admin_password(password_hash: str) -> bool:
+    try:
+        return verify_password('admin', password_hash)
+    except Exception:
+        return False
+
+
 # Эндпроинты.
 @app.get('/', response_class=HTMLResponse, include_in_schema=False)
 async def home(
@@ -195,10 +211,7 @@ async def home(
     # Предупреждение, если используется пароль по умолчанию.
     is_default_password = False
     if current_user is not None:
-        try:
-            is_default_password = verify_password('admin', current_user.password)
-        except Exception:
-            is_default_password = False
+        is_default_password = _is_default_admin_password(current_user.password)
 
     return templates.TemplateResponse(
         "home.html",

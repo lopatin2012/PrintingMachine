@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+from functools import lru_cache
 
 import httpx
 
@@ -29,6 +30,12 @@ logger = logging.getLogger(__name__)
 
 # Ссылка на внешний рендер-сервис (как исторический Labelary).
 LABELARY_BASE = "https://api.labelary.com/v1/printers/{dpmm}dpmm/labels/{w}x{h}/{index}/"
+# Таймаут Labelary: при недоступности/тормозах быстро уходим на локальный
+# PIL-рендер вместо ожидания десятков секунд.
+LABELARY_TIMEOUT = float(os.getenv("LABELARY_TIMEOUT", "10"))
+# Кеш готовых превью: одинаковый ZPL (тот же шаблон/дата/коробка) не рендерим
+# повторно. Одно превью ~70–270 КБ, 32 записи — несколько мегабайт.
+PREVIEW_CACHE_SIZE = int(os.getenv("PREVIEW_CACHE_SIZE", "32"))
 
 # Пути к Node-бриджу zplr (корень проекта).
 ZPLR_NODE_SCRIPT = BASE_DIR / "zplr_preview_server.mjs"
@@ -71,7 +78,7 @@ def render_via_labelary(zpl: str, dpmm: int = 8) -> bytes:
             url,
             content=zpl.encode("utf-8"),
             headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=40.0,
+            timeout=LABELARY_TIMEOUT,
         )
         response.raise_for_status()
     except Exception as e:  # noqa: BLE001 - любой сбой сети/HTTP -> след. движок
@@ -120,6 +127,12 @@ def render_via_zplr(zpl: str, dpmm: int = 8) -> bytes:
 
 
 def render_preview_png(zpl: str, dpmm: int = 8) -> tuple[bytes, str]:
+    """Цепочка рендера с кешем. Возвращает (png_bytes, engine)."""
+    return _render_preview_png_cached(zpl, dpmm)
+
+
+@lru_cache(maxsize=PREVIEW_CACHE_SIZE)
+def _render_preview_png_cached(zpl: str, dpmm: int = 8) -> tuple[bytes, str]:
     """Цепочка рендера. Возвращает (png_bytes, engine).
 
     DataMatrix обрабатывается собственным локальным рендерером: поля ``^BX``

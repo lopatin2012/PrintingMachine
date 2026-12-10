@@ -65,7 +65,7 @@ def test_gs1_fnc1_is_applied():
 
 
 def test_non_gs1_is_not_detected():
-    """УИП (начинается с GTIN, без AI 01) под GS1 не попадает."""
+    """32-значный УИП из {uip_*} (начинается с GTIN, без AI 01) — не GS1."""
     assert not is_gs1_data('0460175102866226100101AB120000000000000')
     assert not is_gs1_data('04609990000011')
 
