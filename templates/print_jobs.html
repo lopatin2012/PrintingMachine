@@ -1129,8 +1129,14 @@ function setupFormValidation() {
 
         // Для DataMatrix-этикеток перед печатью выкачиваем текстовый файл
         // со всеми кодами, которые будут напечатаны (флаг is_print_gtin_unit).
+        // Если файл с кодами скачать не удалось — печать не запускаем:
+        // иначе DataMatrix-этикетки уйдут в печать без кодов у оператора.
         if (currentIsPrintGtinUnit) {
-            await downloadCodesTxt();
+            const codesDownloaded = await downloadCodesTxt();
+            if (!codesDownloaded) {
+                resetPrintSubmitButton();
+                return;
+            }
             // Небольшая пауза перед отправкой формы, чтобы браузер успел
             // начать скачивание файла до перехода на страницу результата.
             setTimeout(() => form.submit(), 500);
@@ -1398,18 +1404,20 @@ async function downloadCodesPdf() {
 // ─── ВЫГРУЗКА КОДОВ DATAMATRIX В ТЕКСТОВЫЙ ФАЙЛ ─────────────────────────────
 // Вызывается автоматически при запуске печати DataMatrix-этикеток: сохраняет
 // все коды, которые будут напечатаны, в .txt (один код на строку).
+// Возвращает true, если файл успешно сформирован и передан браузеру,
+// и false при любой ошибке — тогда печать запускать нельзя.
 async function downloadCodesTxt() {
     const productId = document.getElementById('selectedProductId')?.value;
     if (!productId) {
         alert('Не удалось определить продукт для выгрузки кодов');
-        return;
+        return false;
     }
 
     const firstBox = parseInt(document.getElementById('firstBox')?.value) || 1;
     const lastBox  = parseInt(document.getElementById('lastBox')?.value)  || firstBox;
     if (lastBox < firstBox) {
         alert('Номер последней коробки не может быть меньше первой');
-        return;
+        return false;
     }
     const amount = lastBox - firstBox + 1;
 
@@ -1430,7 +1438,7 @@ async function downloadCodesTxt() {
                 if (data && data.detail) msg = data.detail;
             } catch (e) { /* не JSON */ }
             alert('Не удалось скачать коды DataMatrix: ' + msg);
-            return;
+            return false;
         }
 
         const blob = await resp.blob();
@@ -1446,8 +1454,10 @@ async function downloadCodesTxt() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        return true;
     } catch (err) {
         alert('Ошибка при скачивании кодов DataMatrix: ' + err.message);
+        return false;
     }
 }
 
