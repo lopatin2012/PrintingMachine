@@ -111,6 +111,9 @@
                         <input type="hidden" id="selectedGtinUnit" name="gtin_unit">
                         <input type="hidden" id="selectedArticle" name="article">
                         <input type="hidden" id="expirationDays" name="expiration_days">
+                        <!-- Токен выдачи кодов DataMatrix из скачанного .txt:
+                             по нему печать берёт ровно те же коды. -->
+                        <input type="hidden" id="codesToken" name="codes_token" value="">
 
                         <div class="form-row">
                             <div class="form-group">
@@ -1466,6 +1469,11 @@ async function downloadCodesTxt() {
         const cd = resp.headers.get('Content-Disposition') || '';
         const match = cd.match(/filename="?([^";]+)"?/);
         const filename = match ? match[1] : `codes_${productId}.txt`;
+
+        // Токен выдачи: по нему бэкенд напечатает ровно эти коды (внешний
+        // сервис выдаёт новые коды на каждый запрос).
+        const tokenInput = document.getElementById('codesToken');
+        if (tokenInput) tokenInput.value = resp.headers.get('X-Codes-Token') || '';
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

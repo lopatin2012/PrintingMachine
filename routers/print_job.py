@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import secrets
+import time
 from datetime import date, timedelta
 from typing import Optional
 from urllib.parse import quote
@@ -81,6 +83,68 @@ def ensure_codes_amount(
     if hint:
         message = f'{message}. {hint}'
     raise HTTPException(status_code=400, detail=message)
+
+
+# ─── Коды DataMatrix: одна выдача и на .txt, и на печать ─────────────────────
+# Сервис кодов выдаёт НОВЫЕ коды на каждый запрос. Пока .txt и печать
+# запрашивали коды отдельно, на этикетках оказывались коды, которых нет
+# в скачанном файле. Поэтому коды, полученные при выгрузке .txt, запоминаем
+# и при запуске печати берём ровно их (однократно, по токену).
+# Кэш живёт в памяти процесса: сервис запускается одним процессом uvicorn
+# (run.bat), поэтому этого достаточно.
+_CODES_CACHE: dict[str, dict] = {}
+CODES_TOKEN_TTL = 30 * 60  # секунд, сколько ждём нажатия «Напечатать»
+
+
+def _prune_codes_cache() -> None:
+    """Удалить из кэша просроченные выдачи кодов."""
+    now = time.monotonic()
+    for token in [t for t, e in _CODES_CACHE.items() if e['expires_at'] <= now]:
+        _CODES_CACHE.pop(token, None)
+
+
+def store_codes_for_print(
+        codes, *, user_id, product_id, template_id, first_box,
+) -> str:
+    """Запомнить коды, выданные сервисом для .txt; вернуть токен выдачи."""
+    _prune_codes_cache()
+    token = secrets.token_urlsafe(16)
+    _CODES_CACHE[token] = {
+        'codes': list(codes),
+        'user_id': str(user_id),
+        'product_id': str(product_id),
+        'template_id': str(template_id),
+        'first_box': int(first_box),
+        'expires_at': time.monotonic() + CODES_TOKEN_TTL,
+    }
+    return token
+
+
+def take_codes_for_print(
+        token, *, user_id, product_id, template_id, first_box, amount,
+) -> Optional[list]:
+    """Взять коды из выдачи .txt (однократно), если они подходят к печати.
+
+    ``None`` — если токена нет, он истёк или параметры печати не совпадают
+    (другой продукт/шаблон/первая коробка/количество): тогда коды
+    запрашиваются у сервиса заново, как раньше.
+    """
+    if not token:
+        return None
+    _prune_codes_cache()
+    entry = _CODES_CACHE.get(token)
+    if not entry:
+        return None
+    if (
+        entry['user_id'] != str(user_id)
+        or entry['product_id'] != str(product_id)
+        or entry['template_id'] != str(template_id)
+        or entry['first_box'] != int(first_box)
+        or len(entry['codes']) != int(amount)
+    ):
+        return None
+    _CODES_CACHE.pop(token, None)
+    return entry['codes']
 
 
 # ─── ЭНДПОИНТЫ ───────────────────────────────────────────────────────────────
@@ -167,6 +231,7 @@ async def start_printing(
         gtin: str = Form(''),
         gtin_unit: str = Form(''),
         article: str = Form(''),
+        codes_token: str = Form(''),
         db: AsyncSession = Depends(get_db),
         current_user: User = Depends(get_current_user),
 ):
@@ -269,8 +334,10 @@ async def start_printing(
             )
 
     # ── DataMatrix из внешнего сервиса (по UUID продукта) ─────────────────────
-    # Если в шаблоне включён флаг is_print_gtin_unit — запрашиваем коды
-    # DataMatrix у внешнего сервиса по UUID продукта (product.external_uuid).
+    # Если в шаблоне включён флаг is_print_gtin_unit — берём коды DataMatrix
+    # по UUID продукта (product.external_uuid): сначала из выдачи, которая уже
+    # ушла оператору в .txt (сервис выдаёт новые коды на каждый запрос, а на
+    # этикетке должны быть ровно те коды, что в файле), иначе запрашиваем.
     # На каждую печатаемую этикетку (коробку) подставляется свой код из списка.
     # Если коды не вернулись или их меньше, чем коробок — печатаем
     # предупреждение и отменяем задание, чтобы не печатать пустые DataMatrix.
@@ -288,22 +355,36 @@ async def start_printing(
                 url=f'/printing?error={quote(msg)}',
                 status_code=status.HTTP_303_SEE_OTHER,
             )
-        try:
-            datamatrix_codes = await fetch_datamatrix_codes_by_uuid(
-                external_uuid=external_uuid,
-                amount_codes=boxes_count,
+        datamatrix_codes = take_codes_for_print(
+            codes_token,
+            user_id=current_user.id,
+            product_id=product_id,
+            template_id=template.id,
+            first_box=first_box,
+            amount=boxes_count,
+        )
+        if datamatrix_codes is not None:
+            logger.info(
+                'Печать по кодам из скачанного .txt: %d кодов (партия %s)',
+                len(datamatrix_codes), batch_number,
             )
-        except DatamatrixServiceError as e:
-            logger.warning('Печать отменена (%s): %s', current_user.login, e)
-            return RedirectResponse(
-                url=f'/printing?error={quote(str(e))}',
-                status_code=status.HTTP_303_SEE_OTHER,
-            )
+        else:
+            try:
+                datamatrix_codes = await fetch_datamatrix_codes_by_uuid(
+                    external_uuid=external_uuid,
+                    amount_codes=boxes_count,
+                )
+            except DatamatrixServiceError as e:
+                logger.warning('Печать отменена (%s): %s', current_user.login, e)
+                return RedirectResponse(
+                    url=f'/printing?error={quote(str(e))}',
+                    status_code=status.HTTP_303_SEE_OTHER,
+                )
         if not datamatrix_codes:
             msg = (
-                f'Предупреждение: внешний сервис не вернул DataMatrix-коды для '
-                f'продукта "{product.name}" (UUID {external_uuid}). '
-                f'Печать отменена — коды отсутствуют.'
+                f'Печать отменена: в сервисе кодов нет свободных кодов DataMatrix '
+                f'для продукта "{product.name}" (UUID {external_uuid}, запрошено '
+                f'{boxes_count}). Выпустите коды в системе маркировки и повторите.'
             )
             logger.warning('Печать отменена (%s): %s', current_user.login, msg)
             return RedirectResponse(
@@ -1001,7 +1082,11 @@ async def _load_codes_for_download(
     if not codes:
         raise HTTPException(
             status_code=404,
-            detail=f'Внешний сервис не вернул DataMatrix-коды для продукта "{product.name}"',
+            detail=(
+                f'В сервисе кодов нет свободных кодов DataMatrix для продукта '
+                f'"{product.name}" (запрошено {amount}, получено 0). '
+                f'Выпустите коды в системе маркировки и повторите выгрузку.'
+            ),
         )
 
     return product, template, codes
@@ -1107,7 +1192,7 @@ async def download_codes_txt(
     ensure_codes_amount(
         amount, limit=MAX_CODES_TXT_DOWNLOAD, kind='TXT',
     )
-    product, _template, codes = await _load_codes_for_download(
+    product, template, codes = await _load_codes_for_download(
         db, product_id, amount=amount, template_id=template_id,
         current_user=current_user, marking_date=marking_date,
         first_box=first_box,
@@ -1120,13 +1205,27 @@ async def download_codes_txt(
         'Сформирован текстовый файл с %d кодами DataMatrix (%s) пользователем %s',
         len(codes), filename, current_user.login,
     )
+
+    headers = {
+        'Content-Disposition': f'attachment; filename="{filename}"',
+        'X-Codes-Count': str(len(codes)),
+    }
+    # Коды внешнего сервиса выдаются по одному разу — запоминаем эту выдачу,
+    # чтобы печать напечатала ровно те коды, которые попали в файл
+    # (фронтенд вернёт токен в форме запуска печати).
+    if template is not None and '{UIP}' not in (template.print_code or ''):
+        headers['X-Codes-Token'] = store_codes_for_print(
+            codes,
+            user_id=current_user.id,
+            product_id=product_id,
+            template_id=template.id,
+            first_box=first_box,
+        )
+
     return Response(
         content=text,
         media_type='text/plain; charset=utf-8',
-        headers={
-            'Content-Disposition': f'attachment; filename="{filename}"',
-            'X-Codes-Count': str(len(codes)),
-        },
+        headers=headers,
     )
 
 

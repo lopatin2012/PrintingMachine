@@ -247,7 +247,20 @@ async def api_info():
 # Обработчики ошибок.
 @app.exception_handler(status.HTTP_404_NOT_FOUND)
 async def not_found_exception_handler(request: Request, exc: Exception):
-    """Обработка 404"""
+    """Обработка 404.
+
+    Если маршрут (или зависимость) сам поднял ``HTTPException`` с понятным
+    текстом — например, «сервис кодов не вернул коды DataMatrix» — отдаём его
+    ``detail`` как есть. Иначе оператор вместо причины видел бы бесполезное
+    «Запрошенный ресурс не найден!».
+    """
+    detail = getattr(exc, 'detail', None)
+    if isinstance(detail, str) and detail and detail != 'Not Found':
+        logger.warning(f'404 - {detail}: {request.method} {request.url}')
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={'detail': detail},
+        )
     logger.warning(f'404 - Ресурс не найден: {request.method} {request.url}')
     return JSONResponse(
         status_code=status.HTTP_404_NOT_FOUND,
@@ -256,8 +269,18 @@ async def not_found_exception_handler(request: Request, exc: Exception):
 
 @app.exception_handler(status.HTTP_500_INTERNAL_SERVER_ERROR)
 async def internal_exception_handler(request: Request, exc: Exception):
-    """Обработка 500"""
+    """Обработка 500.
+
+    Понятный текст из ``HTTPException`` маршрута тоже передаём клиенту, чтобы
+    вместо «Внутренняя ошибка сервера» было видно, что именно не получилось.
+    """
+    detail = getattr(exc, 'detail', None)
     logger.error(f'500 - Внутренняя ошибка: {request.method} {request.url}', exc_info=True)
+    if isinstance(detail, str) and detail and detail != 'Internal Server Error':
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={'detail': detail},
+        )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={'detail': 'Внутренняя ошибка сервера'}

@@ -138,5 +138,37 @@ def test_fetch_zero_amount_returns_empty_without_request():
     assert _FakeClient.last_get is None
 
 
+# ─── Коды печатаются ровно так, как их отдал сервис ──────────────────────────
+# Требование заказчика: на этикетке — тот же код, что вернул внешний сервис
+# кодов (GS1-строка 01+GTIN14+…, кодируется как GS1 Data Matrix с ведущим
+# FNC1). Ничего не срезаем и не переставляем.
+
+GS1_CODE = '0104601751020529215TsqZb\x1d93wdcS'
+
+
+def test_fetch_returns_codes_unchanged():
+    _FakeClient.response = _FakeResponse(
+        {'is_error': False, 'codes': [GS1_CODE]},
+    )
+    codes = _run(fetch_datamatrix_codes_by_uuid(
+        external_uuid='u-1', amount_codes=1,
+    ))
+    assert codes == [GS1_CODE]
+
+
+def test_service_code_is_encoded_as_gs1_with_fnc1():
+    from pylibdmtx.pylibdmtx import decode as dmtx_decode
+
+    from services.datamatrix_renderer import is_gs1_data, render_datamatrix_image
+
+    # AI «01» + GTIN14 → символ кодируется как GS1 Data Matrix (ведущий FNC1).
+    assert is_gs1_data(GS1_CODE)
+    img = render_datamatrix_image(GS1_CODE, module_px=6, quiet_zone=4)
+    decoded = dmtx_decode(img)
+    assert decoded, 'символ DataMatrix должен читаться'
+    # FNC1 отдельным знаком при чтении не выводится, GS (\x1d) = FNC1.
+    assert decoded[0].data.decode('latin-1') == GS1_CODE.replace('\x1d', '')
+
+
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
