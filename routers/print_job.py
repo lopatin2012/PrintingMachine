@@ -55,6 +55,34 @@ product_crud = ProductCRUD()
 printer_crud = PrinterCRUD()
 template_crud = CodeTemplateCRUD()
 
+# Максимум кодов в одной выгрузке (PDF/TXT).
+# Реальные партии бывают по 10 000+ коробок, поэтому лимит не должен мешать
+# печати: при его превышении выгрузка .txt падала с 422, а печать блокировалась
+# (фронтенд не запускает печать без файла с кодами). TXT дешёвый по памяти,
+# PDF строится постранично в памяти — для него лимит ниже.
+MAX_CODES_TXT_DOWNLOAD = 100_000
+MAX_CODES_PDF_DOWNLOAD = 5_000
+
+
+def ensure_codes_amount(
+        amount: int, *, limit: int, kind: str, hint: str = '',
+) -> None:
+    """Проверить, что запрошенное число кодов не превышает лимит выгрузки.
+
+    Ошибка отдаётся по-русски и с кодом 400 (а не 422 от валидации FastAPI):
+    фронтенд показывает её оператору как есть.
+    """
+    if amount <= limit:
+        return
+    message = (
+        f'За один раз можно выгрузить не более {limit} кодов в {kind} '
+        f'(запрошено {amount})'
+    )
+    if hint:
+        message = f'{message}. {hint}'
+    raise HTTPException(status_code=400, detail=message)
+
+
 # ─── ЭНДПОИНТЫ ───────────────────────────────────────────────────────────────
 
 @router.get('/printing', response_class=HTMLResponse)
@@ -982,7 +1010,7 @@ async def _load_codes_for_download(
 @router.get('/api/printing/codes/pdf')
 async def download_codes_pdf(
         product_id: UUID,
-        amount: int = Query(1, ge=1, le=5000, description='Сколько кодов выгрузить'),
+        amount: int = Query(1, ge=1, description='Сколько кодов выгрузить'),
         template_id: Optional[UUID] = Query(
             None, description='Шаблон, по которому определяется размер DataMatrix',
         ),
@@ -1002,6 +1030,15 @@ async def download_codes_pdf(
     внешнего сервиса по `Product.external_uuid` (как при печати). На каждый
     код формируется страница PDF с изображением DataMatrix.
     """
+    ensure_codes_amount(
+        amount,
+        limit=MAX_CODES_PDF_DOWNLOAD,
+        kind='PDF',
+        hint=(
+            'Для больших партий выгружайте коды в TXT — там нет постраничной '
+            'отрисовки'
+        ),
+    )
     product, template, codes = await _load_codes_for_download(
         db, product_id, amount=amount, template_id=template_id,
         current_user=current_user, marking_date=marking_date,
@@ -1047,7 +1084,7 @@ async def download_codes_pdf(
 @router.get('/api/printing/codes/txt')
 async def download_codes_txt(
         product_id: UUID,
-        amount: int = Query(1, ge=1, le=5000, description='Сколько кодов выгрузить'),
+        amount: int = Query(1, ge=1, description='Сколько кодов выгрузить'),
         template_id: Optional[UUID] = Query(
             None, description='Шаблон, к которому привязан продукт',
         ),
@@ -1067,6 +1104,9 @@ async def download_codes_txt(
     (как при печати). Вызывается автоматически при запуске печати
     DataMatrix-этикеток.
     """
+    ensure_codes_amount(
+        amount, limit=MAX_CODES_TXT_DOWNLOAD, kind='TXT',
+    )
     product, _template, codes = await _load_codes_for_download(
         db, product_id, amount=amount, template_id=template_id,
         current_user=current_user, marking_date=marking_date,

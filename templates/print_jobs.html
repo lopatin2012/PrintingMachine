@@ -1347,6 +1347,27 @@ function downloadPreview() {
 }
 
 // ─── ВЫГРУЗКА КОДОВ DATAMATRIX В PDF ─────────────────────────────────────────
+// Преобразование detail из ответа API в текст. FastAPI кладёт в detail строку,
+// но при ошибке валидации (422) — массив объектов, а сервис может вернуть и
+// произвольный объект: без разбора в alert попадало «[object Object]».
+function detailToMessage(detail, fallback) {
+    if (typeof detail === 'string' && detail) return detail;
+    if (Array.isArray(detail)) {
+        const msgs = detail.map(e => {
+            if (!e) return '';
+            if (typeof e === 'string') return e;
+            return e.msg || '';
+        }).filter(Boolean);
+        if (msgs.length) return msgs.join('; ');
+    }
+    if (detail && typeof detail === 'object') {
+        if (typeof detail.message === 'string' && detail.message) return detail.message;
+        if (typeof detail.detail === 'string' && detail.detail) return detail.detail;
+        try { return JSON.stringify(detail); } catch (e) { /* не сериализуется */ }
+    }
+    return fallback || 'Ошибка запроса';
+}
+
 async function downloadCodesPdf() {
     const productId = document.getElementById('selectedProductId')?.value;
     if (!productId) {
@@ -1377,7 +1398,7 @@ async function downloadCodesPdf() {
             let msg = `Ошибка ${resp.status}`;
             try {
                 const data = await resp.json();
-                if (data && data.detail) msg = data.detail;
+                msg = detailToMessage(data && data.detail, msg);
             } catch (e) { /* не JSON */ }
             alert('Не удалось сформировать PDF: ' + msg);
             return;
@@ -1435,7 +1456,7 @@ async function downloadCodesTxt() {
             let msg = `Ошибка ${resp.status}`;
             try {
                 const data = await resp.json();
-                if (data && data.detail) msg = data.detail;
+                msg = detailToMessage(data && data.detail, msg);
             } catch (e) { /* не JSON */ }
             alert('Не удалось скачать коды DataMatrix: ' + msg);
             return false;
