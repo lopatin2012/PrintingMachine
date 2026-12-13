@@ -428,7 +428,11 @@ async def get_user_print_jobs(
             {
                 "id": str(job.id),
                 "status": job.status,
-                "product_name": job.product.name if job.product else "Неизвестно",
+                "product_name": (
+                    job.product.name
+                    if job.product
+                    else (job.source_file or "Печать из файла")
+                ),
                 "batch_number": job.batch_number,
                 "boxes_count": job.boxes_count,
                 "printed_count": job.printed_count,
@@ -461,7 +465,10 @@ async def get_active_print_jobs(
             {
                 "id": str(job.id),
                 "user_login": job.user.login if job.user else "Неизвестно",
-                "product_name": job.product.name if job.product else "Неизвестно",
+                "product_name": (
+                    job.product.name if job.product
+                    else (job.source_file or "Печать из файла")
+                ),
                 "printer_name": job.printer.name if job.printer else "Неизвестно",
                 "batch_number": job.batch_number,
                 "status": job.status,

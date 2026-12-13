@@ -326,28 +326,29 @@ def _pack_rows(matrix: List[List[int]], module_px: int) -> Tuple[bytes, int, int
     return bytes(out), width_dots, bytes_per_row
 
 
-def datamatrix_to_zpl_gfa(
-    data,
+def datamatrix_matrix_to_zpl_gfa(
+    matrix: List[List[int]],
     *,
     origin_x: int,
     origin_y: int,
     module_dots: int = DEFAULT_MODULE_PX,
     quiet_zone: int = 0,
-    orient: str = 'N',
 ) -> Tuple[str, int, int]:
-    """Сгенерировать ZPL-команду ``^FO...^GFA,...`` для DataMatrix.
+    """Сгенерировать ``^FO...^GFA,...`` из уже закодированной матрицы.
+
+    Отдельная функция нужна печати из файла: там матрица кодируется один раз,
+    а размер символа и растр берутся из неё же (без повторного кодирования,
+    которое для тысяч этикеток заметно замедляет задание).
 
     Возвращает (строка ZPL, ширина в точках, высота в точках). Тихая зона по
     умолчанию нулевая, чтобы размер и позиция совпадали с ``^BX``.
     """
-    matrix = _rotate_matrix(encode_datamatrix(data), orient)
     rows, cols = len(matrix), len(matrix[0])
     module_dots = max(1, int(module_dots))
     quiet_zone = max(0, int(quiet_zone))
 
     # Добавляем тихую зону в матрицу (по краям — нули).
     if quiet_zone:
-        pad = [0] * (cols + 2 * quiet_zone)
         framed = [[0] * (cols + 2 * quiet_zone) for _ in range(quiet_zone)]
         for row in matrix:
             framed.append([0] * quiet_zone + list(row) + [0] * quiet_zone)
@@ -365,6 +366,30 @@ def datamatrix_to_zpl_gfa(
         f'^GFA,{total},{total},{bytes_per_row},{hex_data}^FS'
     )
     return gfa, width_dots, height_dots
+
+
+def datamatrix_to_zpl_gfa(
+    data,
+    *,
+    origin_x: int,
+    origin_y: int,
+    module_dots: int = DEFAULT_MODULE_PX,
+    quiet_zone: int = 0,
+    orient: str = 'N',
+) -> Tuple[str, int, int]:
+    """Сгенерировать ZPL-команду ``^FO...^GFA,...`` для DataMatrix.
+
+    Возвращает (строка ZPL, ширина в точках, высота в точках). Тихая зона по
+    умолчанию нулевая, чтобы размер и позиция совпадали с ``^BX``.
+    """
+    matrix = _rotate_matrix(encode_datamatrix(data), orient)
+    return datamatrix_matrix_to_zpl_gfa(
+        matrix,
+        origin_x=origin_x,
+        origin_y=origin_y,
+        module_dots=module_dots,
+        quiet_zone=quiet_zone,
+    )
 
 
 # ── Подмена ^BX на ^GF (чтобы символ рисовал наш рендерер) ───────────────────

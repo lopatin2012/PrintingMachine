@@ -390,10 +390,14 @@ class WorkshopUserResponse(WorkshopUserInDBBase):
 class PrintJobBase(BaseModel):
     """Базовая схема задания на печать"""
     user_id: UUID = Field(..., description='UUID пользователя')
-    product_id: UUID = Field(..., description='UUID продукта')
+    product_id: Optional[UUID] = Field(
+        None, description='UUID продукта (не задаётся при печати DataMatrix из файла)')
     printer_id: UUID = Field(..., description='UUID принтера')
-    template_id: UUID = Field(..., description='UUID шаблона')
+    template_id: Optional[UUID] = Field(
+        None, description='UUID шаблона (не задаётся при печати DataMatrix из файла)')
     batch_number: str = Field(..., max_length=50, description='Номер партии')
+    source_file: Optional[str] = Field(
+        None, max_length=255, description='Имя файла при печати DataMatrix из файла')
     marking_date: date = Field(..., description='Дата маркировки')
     first_box: int = Field(..., ge=1, description='Номер первой коробки')
     last_box: int = Field(..., ge=1, description='Номер последней коробки')

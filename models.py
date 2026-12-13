@@ -217,11 +217,12 @@ class PrintJob(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, comment='id пользователя')
-    product_id = Column(UUID(as_uuid=True), ForeignKey('products.id', ondelete='CASCADE'), nullable=False, comment='id продукта')
+    product_id = Column(UUID(as_uuid=True), ForeignKey('products.id', ondelete='CASCADE'), nullable=True, comment='id продукта (NULL — печать DataMatrix из файла)')
     printer_id = Column(UUID(as_uuid=True), ForeignKey('printers.id', ondelete='CASCADE'), nullable=False, comment='id принтер')
-    template_id = Column(UUID(as_uuid=True), ForeignKey('code_templates.id', ondelete='CASCADE'), nullable=False, comment='id шаблона')
+    template_id = Column(UUID(as_uuid=True), ForeignKey('code_templates.id', ondelete='CASCADE'), nullable=True, comment='id шаблона (NULL — печать DataMatrix из файла)')
 
     batch_number = Column(String(50), nullable=False, comment='Номер партии')
+    source_file = Column(String(255), nullable=True, comment='Имя файла при печати DataMatrix из файла')
     marking_date = Column(Date, nullable=False, comment='Дата маркировки')
     expiration_date = Column(Date, nullable=False, comment='Дата окончания срока годности')
     first_box = Column(Integer, nullable=False, comment='Номер первой коробки')

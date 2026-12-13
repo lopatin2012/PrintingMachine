@@ -97,7 +97,7 @@
                     {% if is_admin %}
                     <td>{{ job.user.login if job.user else 'Неизвестно' }}</td>
                     {% endif %}
-                    <td class="product-name">{{ job.product.name if job.product else 'Неизвестно' }}</td>
+                    <td class="product-name">{{ job.product.name if job.product else (job.source_file or 'Печать из файла') }}</td>
                     <td>{{ job.batch_number }}</td>
                     <td>{{ job.first_box }}–{{ job.last_box }} ({{ job.boxes_count }})</td>
                     <td><span class="status-badge status-{{ job.status }}">{{ job.status|capitalize }}</span></td>

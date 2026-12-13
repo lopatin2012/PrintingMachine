@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
-from typing import Callable, AsyncGenerator
+from typing import Callable, AsyncGenerator, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,13 @@ from helpers.printers import (
     clear_printer_queue_async,
     replace_cyrillic_in_zpl, substitute_placeholders, send_zpl_safely)
 from services.datamatrix_renderer import replace_datamatrix_with_graphics
+from services.datamatrix_file import (
+    CodesFileError,
+    LabelLayout,
+    LabelLayoutError,
+    build_label_zpl,
+    find_unencodable_code,
+)
 from models import PrintJob
 
 logger = logging.getLogger(__name__)
@@ -110,12 +117,71 @@ class PrintTask:
     # Коды DataMatrix из внешнего сервиса (для шаблонов с is_print_gtin_unit):
     # по одному коду на коробку; подставляются в плейсхолдер {datamatrix}.
     datamatrix_codes: list = field(default_factory=list)
+    # Печать из файла: готовые коды по одному на этикетку. Если список задан,
+    # шаблон и подстановка плейсхолдеров не используются — ZPL каждой этикетки
+    # строится из кода и раскладки label_layout.
+    file_codes: list = field(default_factory=list)
+    label_layout: Optional[LabelLayout] = None
     retries: int = 0
     max_retries: int = 10
     created_at: datetime = field(default_factory=datetime.now)
     printed_count: int = field(default=0, init=False, repr=False)
     # База пробега ~!@ в начале задания (для контроля очереди аппликатора).
     tsc_mileage_start: int = field(default=0, init=False, repr=False)
+
+
+def build_box_zpl(task: PrintTask, index: int, prepared_code: str) -> str:
+    """ZPL одной этикетки задания.
+
+    Для задания из файла берётся код по индексу и строится готовая этикетка с
+    растровым DataMatrix. Пустой или не кодируемый код — ошибка: лучше
+    остановить задание, чем напечатать пустой стикер. Для обычных шаблонов
+    поведение прежнее — подстановка плейсхолдеров и растеризация ``^BX``.
+    """
+    if task.file_codes:
+        if task.label_layout is None:
+            raise RuntimeError('Для задания из файла не задана раскладка этикетки')
+        if not (0 <= index < len(task.file_codes)):
+            raise RuntimeError(
+                f'Нет DataMatrix-кода для этикетки №{index + 1} — печать '
+                f'остановлена, чтобы не печатать пустые стикеры'
+            )
+        try:
+            zpl, _geometry = build_label_zpl(task.file_codes[index], task.label_layout)
+        except (CodesFileError, LabelLayoutError) as e:
+            raise RuntimeError(
+                f'DataMatrix для этикетки №{index + 1} не создан: {e}'
+            ) from e
+        except Exception as e:  # noqa: BLE001 - любой сбой рендера не должен дать пустой стикер
+            raise RuntimeError(
+                f'DataMatrix для этикетки №{index + 1} не закодирован: {e}'
+            ) from e
+        if '^GFA,' not in zpl:
+            raise RuntimeError(
+                f'Этикетка №{index + 1} получилась пустой — печать остановлена'
+            )
+        return zpl
+
+    box_zpl = substitute_placeholders(
+        prepared_code,
+        batch_number=task.batch_number,
+        marking_date=task.marking_date,
+        expiration_date=task.expiration_date,
+        current_box=task.first_box + index,
+        gtin=task.gtin,
+        gtin_unit=task.gtin_unit,
+        article=task.article,
+        uip_include_batch=task.uip_include_batch,
+        datamatrix=(
+            task.datamatrix_codes[index]
+            if index < len(task.datamatrix_codes) else ''
+        ),
+    )
+    # DataMatrix печатаем растром (^GF) нашим рендерером, а не отдаём ^BX на
+    # кодирование принтеру: у Zebra редкие поля кодируются пустыми
+    # (escape/GS качество 200), а на стикере, кроме DM, ничего нет — получается
+    # полностью пустая этикетка.
+    return rasterize_datamatrix(box_zpl)
 
 
 class PrinterQueue:
@@ -289,6 +355,39 @@ class PrinterQueue:
         await db.commit()
 
         prepared_code = replace_cyrillic_in_zpl(task.zpl_code)
+
+        # Задание из файла: до отправки первой этикетки проверяем, что каждый
+        # код реально кодируется в DataMatrix. Иначе часть этикеток уже ушла
+        # бы на печать, а затем пошли бы пустые стикеры. Проверка тяжёлая —
+        # выполняем её в отдельном потоке, чтобы не блокировать event loop.
+        if task.file_codes:
+            if len(task.file_codes) < task.boxes_count:
+                message = (
+                    f'В задании {task.boxes_count} этикеток, а кодов в файле — '
+                    f'{len(task.file_codes)}. Печать отменена, пустые стикеры '
+                    f'не печатаются.'
+                )
+                job.status = 'failed'
+                job.error_message = message[:500]
+                job.printed_count = 0
+                await db.commit()
+                logger.error('Задание %s: %s', job_id_str, message)
+                return
+            problem = await asyncio.to_thread(
+                find_unencodable_code, task.file_codes, task.label_layout
+            )
+            if problem:
+                index, reason = problem
+                message = (
+                    f'Код №{index + 1} из файла не кодируется в DataMatrix '
+                    f'({reason}). Печать отменена — пустые стикеры не печатаются.'
+                )
+                job.status = 'failed'
+                job.error_message = message[:500]
+                job.printed_count = 0
+                await db.commit()
+                logger.error('Задание %s: %s', job_id_str, message)
+                return
 
         # Печать, устойчивая к нестабильной сети:
         #  - принтер недоступен — ждём с растущим backoff (не «убиваем» задание
@@ -490,27 +589,7 @@ class PrinterQueue:
                         last_buffer_check = now
                         await self._control_printer_buffer(task, sock)
 
-                current_box = task.first_box + i
-                box_zpl = substitute_placeholders(
-                    prepared_code,
-                    batch_number=task.batch_number,
-                    marking_date=task.marking_date,
-                    expiration_date=task.expiration_date,
-                    current_box=current_box,
-                    gtin=task.gtin,
-                    gtin_unit=task.gtin_unit,
-                    article=task.article,
-                    uip_include_batch=task.uip_include_batch,
-                    datamatrix=(
-                        task.datamatrix_codes[i]
-                        if i < len(task.datamatrix_codes) else ''
-                    ),
-                )
-                # DataMatrix печатаем растром (^GF) нашим рендерером, а не
-                # отдаём ^BX на кодирование принтеру: у Zebra редкие поля
-                # кодируются пустыми (escape/GS качество 200), а на стикере,
-                # кроме DM, ничего нет — получается полностью пустая этикетка.
-                box_zpl = rasterize_datamatrix(box_zpl)
+                box_zpl = build_box_zpl(task, i, prepared_code)
                 label_bytes = box_zpl.encode('utf-8')
                 await asyncio.to_thread(
                     send_zpl_safely, batch_conn if batch_mode else sock, label_bytes)

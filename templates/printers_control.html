@@ -63,7 +63,7 @@
                         {% if jobs %}
                             {% for job in jobs %}
                             <div class="job-item">
-                                <strong>{{ job.product.name if job.product else 'Неизвестно' }}</strong>
+                                <strong>{{ job.product.name if job.product else (job.source_file or 'Печать из файла') }}</strong>
                                 · партия {{ job.batch_number }} · {{ job.first_box }}–{{ job.last_box }} ({{ job.boxes_count }})
                                 <span class="job-progress">
                                     {% if job.status == 'processing' %}⚙️ {{ job.printed_count }}/{{ job.boxes_count }}{% else %}⏳ ожидание{% endif %}
