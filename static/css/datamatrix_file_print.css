@@ -1,0 +1,625 @@
+/* static/css/datamatrix_file_print.css */
+/* Печать DataMatrix из файла — в стилистике страницы печати этикеток. */
+
+.dmf-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 430px;
+    gap: 24px;
+    align-items: start;
+    margin-bottom: 28px;
+}
+
+.dmf-main {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+.dmf-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+}
+
+.dmf-card-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.dmf-step {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    flex: 0 0 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #5a67b5 0%, #6b73c0 100%);
+    color: #fff;
+    font-weight: 700;
+    font-size: 16px;
+    box-shadow: 0 3px 8px rgba(74, 85, 162, .25);
+}
+
+.dmf-card-header h2 {
+    margin: 0 0 4px;
+    color: var(--primary);
+    font-size: 20px;
+}
+
+.dmf-card-header p {
+    margin: 0;
+    color: var(--gray);
+    font-size: 14px;
+}
+
+/* ── Загрузка файла ─────────────────────────────────────────────────────── */
+
+.dmf-dropzone {
+    border: 2px dashed #c9ceda;
+    border-radius: 14px;
+    background: #fafbff;
+    padding: 34px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s, transform .2s;
+}
+
+.dmf-dropzone:hover,
+.dmf-dropzone:focus-visible {
+    border-color: var(--primary);
+    background: #f3f5ff;
+    outline: none;
+}
+
+.dmf-dropzone.dragover {
+    border-color: var(--primary);
+    background: #eef1ff;
+    transform: scale(1.01);
+}
+
+.dmf-dropzone.loading {
+    opacity: .55;
+    pointer-events: none;
+}
+
+.dmf-dropzone-compact {
+    padding: 20px;
+}
+
+.dmf-drop-icon {
+    font-size: 42px;
+    line-height: 1;
+    margin-bottom: 10px;
+}
+
+.dmf-drop-title {
+    margin: 0 0 4px;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.dmf-drop-sub {
+    margin: 0 0 8px;
+    color: var(--gray);
+    font-size: 14px;
+}
+
+.dmf-link {
+    color: var(--primary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.dmf-file-summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 16px;
+    padding: 14px 16px;
+    background: #f0f9f2;
+    border: 1px solid #cdebd4;
+    border-radius: 12px;
+}
+
+.dmf-file-icon {
+    font-size: 26px;
+    line-height: 1;
+}
+
+.dmf-file-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.dmf-file-name {
+    font-weight: 600;
+    color: #1f5f33;
+    overflow-wrap: anywhere;
+}
+
+.dmf-file-meta {
+    margin-top: 3px;
+    color: #4b7a5a;
+    font-size: 13px;
+}
+
+.dmf-warnings {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: #fff8e5;
+    border: 1px solid #f0dfa8;
+    border-radius: 12px;
+    color: #7a5b00;
+    font-size: 13px;
+}
+
+.dmf-warning + .dmf-warning {
+    margin-top: 6px;
+}
+
+.dmf-codes-peek {
+    margin-top: 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    background: #fbfcfe;
+}
+
+.dmf-codes-peek-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gray);
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    margin-bottom: 10px;
+}
+
+.dmf-codes-peek ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dmf-codes-peek li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.dmf-peek-num {
+    flex: 0 0 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(74, 85, 162, .08);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dmf-codes-peek code {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12px;
+    color: #495057;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 8px;
+    overflow-wrap: anywhere;
+}
+
+.dmf-peek-more {
+    color: var(--gray);
+    font-size: 13px;
+}
+
+/* ── Принтер и этикетка ─────────────────────────────────────────────────── */
+
+.dmf-size-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.dmf-offset-block {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+}
+
+.dmf-offset-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.dmf-reset-offsets {
+    border: none;
+    background: none;
+    color: var(--primary);
+    font-size: 13px;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+}
+
+.dmf-reset-offsets:hover {
+    background: rgba(74, 85, 162, .08);
+}
+
+.dmf-offset-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.dmf-offset-label {
+    color: #495057;
+    font-size: 14px;
+}
+
+.dmf-offset-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.dmf-offset-controls input[type="range"] {
+    flex: 1;
+    min-width: 80px;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+.dmf-nudge {
+    min-width: 42px;
+    padding: 6px 10px;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.dmf-offset-value {
+    flex: 0 0 74px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    color: var(--primary);
+    font-weight: 600;
+}
+
+/* ── Печать ─────────────────────────────────────────────────────────────── */
+
+.dmf-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.dmf-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 10px;
+    border-radius: 12px;
+    background: #f5f6fa;
+    border: 1px solid var(--border);
+}
+
+.dmf-stat-value {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--primary);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.dmf-stat-label {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--gray);
+}
+
+.dmf-stat-used {
+    background: #fff8e5;
+    border-color: #f0dfa8;
+}
+
+.dmf-stat-used .dmf-stat-value {
+    color: #7a5b00;
+}
+
+.dmf-stat-left {
+    background: #f0f9f2;
+    border-color: #cdebd4;
+}
+
+.dmf-stat-left .dmf-stat-value {
+    color: #1f5f33;
+}
+
+.dmf-print-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 16px;
+    align-items: end;
+}
+
+.dmf-test-box {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dmf-test-box .form-label {
+    flex: 1 0 100%;
+    margin-bottom: -4px;
+}
+
+.dmf-test-count {
+    width: 84px;
+    flex: 0 0 84px;
+}
+
+.dmf-btn {
+    white-space: nowrap;
+}
+
+.dmf-print-btn {
+    min-width: 230px;
+    align-self: end;
+}
+
+.dmf-print-btn:disabled,
+.dmf-btn:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.dmf-test-note {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--gray);
+    line-height: 1.45;
+}
+
+.dmf-reset-test {
+    margin-top: 8px;
+    border: none;
+    background: none;
+    padding: 4px 0;
+    color: var(--primary);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+/* ── Превью ─────────────────────────────────────────────────────────────── */
+
+.dmf-preview {
+    position: sticky;
+    top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.dmf-preview-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 20px;
+}
+
+.dmf-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.dmf-preview-head h2 {
+    margin: 0;
+    color: var(--primary);
+    font-size: 18px;
+}
+
+.dmf-preview-badge {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(74, 85, 162, .08);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.dmf-preview-stage {
+    min-height: 250px;
+    padding: 18px;
+    border-radius: 12px;
+    background:
+        linear-gradient(45deg, #eef0f5 25%, transparent 25%),
+        linear-gradient(-45deg, #eef0f5 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eef0f5 75%),
+        linear-gradient(-45deg, transparent 75%, #eef0f5 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+}
+
+.dmf-preview-image {
+    display: block;
+    max-width: 100%;
+    max-height: 420px;
+    background: #fff;
+    border: 1px solid #d7dbe2;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .16);
+    image-rendering: pixelated;
+}
+
+.dmf-preview-empty {
+    text-align: center;
+    color: var(--gray);
+    font-size: 14px;
+    max-width: 220px;
+}
+
+.dmf-preview-empty-icon {
+    font-size: 46px;
+    margin-bottom: 8px;
+}
+
+.dmf-preview-empty p {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.dmf-code-nav {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    gap: 10px;
+    align-items: center;
+    margin-top: 14px;
+}
+
+.dmf-nav-btn {
+    padding: 8px 0;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.dmf-nav-btn:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.dmf-code-caption {
+    min-width: 0;
+    text-align: center;
+}
+
+.dmf-code-index {
+    font-size: 12px;
+    color: var(--gray);
+    margin-bottom: 3px;
+}
+
+.dmf-code-text {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12px;
+    color: #495057;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+    max-height: 34px;
+    overflow: hidden;
+}
+
+.dmf-preview-hint {
+    padding: 0 4px;
+    color: var(--gray);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.dmf-preview-error {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-left: 3px solid #dc3545;
+    border-radius: 8px;
+    background: #f8d7da;
+    color: #721c24;
+    font-size: 13px;
+    white-space: pre-line;
+}
+
+/* ── Задания ────────────────────────────────────────────────────────────── */
+
+.dmf-jobs {
+    margin-top: 0;
+}
+
+.dmf-jobs .section-title {
+    color: var(--primary);
+    font-size: 20px;
+    margin-bottom: 14px;
+}
+
+/* ── Адаптивность ───────────────────────────────────────────────────────── */
+
+@media (max-width: 1150px) {
+    .dmf-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dmf-preview {
+        position: static;
+    }
+}
+
+@media (max-width: 700px) {
+    .dmf-card {
+        padding: 18px;
+    }
+
+    .dmf-size-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dmf-offset-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
+
+    .dmf-print-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dmf-print-btn {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .dmf-stats {
+        gap: 8px;
+    }
+
+    .dmf-stat-value {
+        font-size: 22px;
+    }
+
+    .dmf-file-summary {
+        flex-wrap: wrap;
+    }
+}

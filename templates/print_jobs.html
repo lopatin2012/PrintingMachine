@@ -279,8 +279,8 @@
                         {% endif %}
                     </div>
                     <div class="compact-job-info">
-                        <div class="compact-job-product" data-tooltip="{{ job.product.name|e if job.product else 'Неизвестно' }}">
-                            {{ job.product.name if job.product else 'Неизвестно' }}
+                        <div class="compact-job-product" data-tooltip="{{ job.product.name|e if job.product else (job.source_file|e if job.source_file else 'Неизвестно') }}">
+                            {{ job.product.name if job.product else (job.source_file or 'Неизвестно') }}
                         </div>
                         <div class="compact-job-meta">
                             <span class="compact-job-batch">Партия: {{ job.batch_number }}</span>

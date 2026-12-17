@@ -26,7 +26,7 @@ from templates_config import templates
 # Роутеры.
 from routers import (
     auth, workshop, line, printer, product, template,
-    workshop_user, user, role, print_job
+    workshop_user, user, role, print_job, datamatrix_file
 )
 # База данных.
 from database import init_db, engine, get_db
@@ -185,6 +185,7 @@ app.include_router(auth.router)
 app.include_router(user.router)
 app.include_router(workshop_user.router)
 app.include_router(print_job.router)
+app.include_router(datamatrix_file.router)
 app.include_router(role.router)
 
 @app.get('/favicon.ico', include_in_schema=False)
