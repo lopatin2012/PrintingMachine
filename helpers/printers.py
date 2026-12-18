@@ -128,6 +128,11 @@ def _parse_zebra_hs(response: bytes) -> dict:
     paused = len(p1) > 2 and p1[2] == '1'
     formats_in_buffer = p1[4] if len(p1) > 4 else '0'
     buffer_full = len(p1) > 5 and p1[5] == '1'
+    # h — частичный (незавершённый) формат: принтер до сих пор разбирает
+    # предыдущую посылку (не пришёл ^XZ или оборвалось поле ^GFA). В errors
+    # не добавляем: это не аппаратная ошибка, а признак рассинхронизации
+    # потока, который очередь обрабатывает отдельно (пересинхронизацией).
+    partial_format = len(p1) > 7 and p1[7] == '1'
     under_temp = len(p1) > 10 and p1[10] == '1'
     over_temp = len(p1) > 11 and p1[11] == '1'
 
@@ -159,12 +164,49 @@ def _parse_zebra_hs(response: bytes) -> dict:
         'head_up': head_up,
         'buffer_full': buffer_full,
         'formats_in_buffer': formats_in_buffer,
+        'partial_format': partial_format,
         'message': 'Готов к печати' if not errors and not paused else (
             'Пауза' if paused and not errors else '; '.join(errors)
         ),
         'raw_first_line': first_line,
         'raw_full': raw[:200] + ('...' if len(raw) > 200 else ''),
     }
+
+
+def _read_zebra_hs_response(sock, timeout: float = 2.0) -> bytes:
+    """Прочитать все три строки ответа Zebra ~HS.
+
+    ~HS возвращает три блока STX..ETX. Раньше читали только два и закрывали
+    сокет/оставляли третий блок в потоке: при опросе по рабочему сокету
+    «хвост» ответа мог попасть в ответ на следующую команду и сдвинуть
+    чтение статуса. Здесь читаем до трёх блоков (третий — с коротким
+    ожиданием), а исходный таймаут сокета восстанавливаем, чтобы не
+    сокращать таймаут последующей отправки этикеток.
+    """
+    try:
+        original_timeout = sock.gettimeout()
+    except (AttributeError, OSError):
+        original_timeout = None
+
+    response = b''
+    try:
+        while response.count(b'\x03') < 3:
+            blocks = response.count(b'\x03')
+            wait = min(timeout, 2.0) if blocks < 2 else min(timeout, 0.3)
+            sock.settimeout(wait)
+            try:
+                chunk = sock.recv(1024)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            response += chunk
+        return response
+    finally:
+        try:
+            sock.settimeout(original_timeout)
+        except (AttributeError, OSError):
+            pass
 
 
 def check_printer_status(ip: str, port: int = 9100, timeout: float = 3.0) -> dict:
@@ -207,20 +249,8 @@ def check_printer_status(ip: str, port: int = 9100, timeout: float = 3.0) -> dic
                 # Отправляем команду
                 sock.sendall(b'~HS\r\n')
 
-                # Читаем ответ с таймаутом (ждём минимум 2 строки из трёх)
-                sock.settimeout(min(timeout, 2.0))
-                response = b''
-
-                while True:
-                    try:
-                        chunk = sock.recv(512)
-                        if not chunk:
-                            break
-                        response += chunk
-                        if response.count(b'\x03\r\n') >= 2:
-                            break
-                    except socket.timeout:
-                        break
+                # Читаем все три строки ответа (без «хвоста» в сокете).
+                response = _read_zebra_hs_response(sock, timeout=timeout)
 
                 if not response:
                     if attempt < max_retries - 1:
@@ -550,11 +580,15 @@ def replace_cyrillic_in_zpl(zpl_code: str) -> str:
             result.append(char)
     return ''.join(result)
 
-def send_zpl_safely(sock: socket.socket, data: bytes, chunk_size: int = 4096) -> None:
+def send_zpl_safely(sock: socket.socket, data: bytes, chunk_size: int = 65536) -> None:
     """
     Отправка ZPL-данных на принтер по частям с подтверждением записи.
+
+    Крупный chunk (64 КБ) позволяет отправить обычную этикетку с растром
+    одним системным вызовом, а не резать её посреди поля ^GFA на несколько
+    TCP-сегментов; цикл по-прежнему досылает недописанные фрагменты.
     """
-    # Включаем TCP_NODELAY, чтобы каждый chunk уходил сразу, а не буферизовался
+    # Включаем TCP_NODELAY, чтобы данные уходили сразу, а не буферизовались
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
     offset = 0
@@ -875,6 +909,36 @@ async def check_printer_status_async(ip: str, port: int = 9100,
     return await asyncio.to_thread(
         check_printer_status_by_type, ip, port, printer_type, timeout
     )
+
+
+def recover_partial_format(ip: str, port: int = 9100, timeout: float = 3.0) -> dict:
+    """Закрыть незавершённый ZPL-формат на принтере после обрыва отправки.
+
+    Если отправка этикетки оборвалась посреди поля ^GFA/^XA, принтер ждёт
+    продолжение формата (в ~HS это флаг partial format h=1). Следующие
+    этикетки тогда «съедаются» парсером как продолжение оборванного поля —
+    получается пустой/битый стикер и сдвиг нескольких последующих. Шлём
+    ^XA^XZ: новый ^XA прерывает зависший формат, ^XZ закрывает его, после
+    чего парсер снова стоит на границе форматов. ~JA не используем, чтобы не
+    потерять уже поставленные в буфер готовые этикетки.
+    """
+    try:
+        with socket.create_connection((ip, port), timeout=timeout) as sock:
+            time.sleep(0.05)
+            sock.sendall(b'\r\n^XA^XZ\r\n')
+        return {'success': True}
+    except (socket.timeout, ConnectionError, OSError) as e:
+        logger.warning(
+            "Не удалось пересинхронизировать формат на принтере %s:%d: %s",
+            ip, port, e,
+        )
+        return {'success': False, 'error': str(e)}
+
+
+async def recover_partial_format_async(ip: str, port: int = 9100,
+                                       timeout: float = 3.0) -> dict:
+    """Пересинхронизация ZPL-формата без блокировки event loop."""
+    return await asyncio.to_thread(recover_partial_format, ip, port, timeout)
 
 
 async def clear_printer_queue_async(ip: str, port: int = 9100,

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from helpers.printer_drivers import get_driver_or_default
 from helpers.printers import (
     check_printer_status_async, check_printer_status_on_socket,
-    clear_printer_queue_async,
+    clear_printer_queue_async, recover_partial_format_async,
     replace_cyrillic_in_zpl, substitute_placeholders, send_zpl_safely)
 from services.datamatrix_renderer import replace_datamatrix_with_graphics
 from services.datamatrix_file import (
@@ -79,7 +79,11 @@ BUFFER_WAIT_MAX_SECONDS = 60
 # свежее подключение, между пачками): не отправляем больше task.buffer_limit
 # этикеток «впереди» реальной печати. Принтер печатает по сигналам датчика
 # линии; остановилась линия — очередь держится на buffer_limit и задание ждёт.
-TSC_SEND_TIMEOUT = float(os.getenv('TSC_SEND_TIMEOUT', '4.0'))  # таймаут отправки, сек
+# Таймаут отправки одной этикетки. 4с было слишком мало: при подтормаживании
+# принтера отправка большого ^GFA могла оборваться посреди формата, оставляя
+# в принтере partial format и пустой/сдвинутый стикер. 15с не влияет на
+# нормальную печать, но даёт запас на досылку под backpressure.
+TSC_SEND_TIMEOUT = float(os.getenv('TSC_SEND_TIMEOUT', '15.0'))  # таймаут отправки, сек
 TSC_MILEAGE_TIMEOUT = float(os.getenv('TSC_MILEAGE_TIMEOUT', '2.0'))  # запрос пробега, сек
 TSC_MILEAGE_POLL = float(os.getenv('TSC_MILEAGE_POLL', '0.5'))   # опрос пробега при ожидании, сек
 # Предупреждение, если печать не идёт дольше (и TSC-гейт по пробегу,
@@ -396,6 +400,7 @@ class PrinterQueue:
         #    остановки (task.printed_count хранится в памяти и точен).
         unreachable_waits = 0
         reconnect_count = 0
+        partial_recoveries = 0
 
         while True:
             if self._is_cancelled(task):
@@ -431,6 +436,34 @@ class PrinterQueue:
                 if self._is_cancelled(task):
                     return
                 continue
+
+            if status.get('partial_format'):
+                # Предыдущая отправка оборвалась посреди ZPL-формата (^GFA):
+                # принтер ждёт продолжение поля. Закрываем «висящий» формат,
+                # иначе следующие этикетки будут съедены парсером как данные
+                # и напечатаются пустые/съехавшие стикеры.
+                partial_recoveries += 1
+                if partial_recoveries > 3:
+                    raise RuntimeError(
+                        f"Принтер {printer_addr} остаётся в состоянии "
+                        f"незавершённого формата (partial format) — печать "
+                        f"остановлена, нужна перезагрузка/проверка принтера"
+                    )
+                logger.warning(
+                    "Принтер %s: обнаружен незавершённый формат (partial format), "
+                    "пересинхронизирую поток (попытка %d)...",
+                    printer_addr, partial_recoveries,
+                )
+                recovery = await recover_partial_format_async(
+                    task.printer_ip, task.printer_port,
+                )
+                if recovery.get('success'):
+                    logger.info(
+                        "Принтер %s: пересинхронизация формата отправлена", printer_addr,
+                    )
+                await asyncio.sleep(0.2)
+                continue
+            partial_recoveries = 0
 
             try:
                 await self._print_boxes(task, db, prepared_code, task.printed_count)
@@ -510,6 +543,7 @@ class PrinterQueue:
         # подключением — между пачками принтер свободен и отвечает на запросы
         # статуса/пробега. Непрерывные драйверы (если появятся) держат
         # постоянное соединение.
+        persistent_batch = batch_mode and driver.persistent_batch_send
         sock = None
         if not batch_mode:
             sock = await asyncio.to_thread(
@@ -548,6 +582,17 @@ class PrinterQueue:
                     task.job_id, task.first_box + start_index,
                 )
 
+            if persistent_batch:
+                # Zebra: одно постоянное подключение на всё задание. Пачки
+                # остаются логическими (гейт/статус/коммит прогресса), но
+                # данные и ~HS идут по одному TCP-потоку — исключаем гонку
+                # между отправкой ^GFA и отдельными подключениями статуса.
+                sock = await asyncio.to_thread(
+                    socket.create_connection,
+                    (task.printer_ip, task.printer_port), 10,
+                )
+                sock.settimeout(TSC_SEND_TIMEOUT)
+
             last_buffer_check = time.monotonic() - BUFFER_CHECK_INTERVAL
             batch_conn = None
             labels_in_batch = 0
@@ -567,7 +612,14 @@ class PrinterQueue:
                     return
 
                 if batch_mode:
-                    if batch_conn is None:
+                    if persistent_batch:
+                        if labels_in_batch == 0:
+                            # Начало логической пачки: гейт очереди по ~HS
+                            # на том же рабочем сокете (упорядоченный барьер
+                            # после уже отправленных полных форматов).
+                            await self._wait_for_batch_gate(
+                                task, i, driver, label_inches, sock=sock)
+                    elif batch_conn is None:
                         # Начало новой пачки. Гейт очереди выполняется ТОЛЬКО
                         # здесь — когда соединение принтера закрыто (опрос
                         # статуса/пробега возможен только между пачками).
@@ -591,19 +643,28 @@ class PrinterQueue:
 
                 box_zpl = build_box_zpl(task, i, prepared_code)
                 label_bytes = box_zpl.encode('utf-8')
+                send_sock = sock if (not batch_mode or persistent_batch) else batch_conn
                 await asyncio.to_thread(
-                    send_zpl_safely, batch_conn if batch_mode else sock, label_bytes)
+                    send_zpl_safely, send_sock, label_bytes)
 
                 if batch_mode:
                     labels_in_batch += 1
                     if labels_in_batch >= max(1, task.batch_size):
-                        # Пачка отправлена — закрываем соединение (принтер свободен).
-                        await asyncio.to_thread(batch_conn.close)
-                        batch_conn = None
-                        # Между пачками: пауза/ошибка принтера (свежее подключение
-                        # работает, принтер свободен).
-                        if not await self._try_printer_status(task, None):
-                            await self._wait_for_printer_status(task, None)
+                        if persistent_batch:
+                            # Пачка отправлена, соединение НЕ закрываем: сразу
+                            # проверяем статус/partial format по тому же
+                            # сокету, чтобы ~HS шёл строго после ^XZ.
+                            labels_in_batch = 0
+                            if not await self._try_printer_status(task, sock):
+                                await self._wait_for_printer_status(task, sock)
+                        else:
+                            # Пачка отправлена — закрываем соединение (принтер свободен).
+                            await asyncio.to_thread(batch_conn.close)
+                            batch_conn = None
+                            # Между пачками: пауза/ошибка принтера (свежее подключение
+                            # работает, принтер свободен).
+                            if not await self._try_printer_status(task, None):
+                                await self._wait_for_printer_status(task, None)
 
                 task.printed_count = i + 1
                 job.printed_count = task.printed_count
@@ -620,6 +681,12 @@ class PrinterQueue:
 
                 if not batch_mode:
                     await asyncio.sleep(0.1)
+
+            if persistent_batch and sock is not None and labels_in_batch:
+                # Хвост последней неполной пачки: убеждаемся, что принтер
+                # разобрал все форматы и не остался в partial format.
+                if not await self._try_printer_status(task, sock):
+                    await self._wait_for_printer_status(task, sock)
         finally:
             if sock is not None:
                 await asyncio.to_thread(sock.close)
@@ -646,12 +713,18 @@ class PrinterQueue:
 
         Пауза останавливает печать (ConnectionError -> внешний цикл ждёт
         снятия паузы); ошибка принтера/недоступность — False (не шлём).
+        Незавершённый формат (partial format) — ConnectionError: внешний
+        цикл пересинхронизирует поток и продолжит с сохранённого счётчика.
         """
-        status = await self._query_status(task, sock, timeout=1.0)
+        status = await self._query_status(task, sock, timeout=2.0)
         if not status.get('ok'):
             return False
         if status.get('paused'):
             raise ConnectionError("Принтер перешёл в паузу во время печати")
+        if status.get('partial_format'):
+            raise ConnectionError(
+                "Принтер сообщает о незавершённом формате (partial format)"
+            )
         if status.get('error_flag'):
             return False
         return True
@@ -724,7 +797,8 @@ class PrinterQueue:
                 )
             await asyncio.sleep(TSC_MILEAGE_POLL)
 
-    async def _wait_for_batch_gate(self, task: PrintTask, i: int, driver, label_inches):
+    async def _wait_for_batch_gate(self, task: PrintTask, i: int, driver,
+                                   label_inches, sock=None):
         """Гейт очереди перед пачкой: не отправлять больше buffer_limit
         этикеток «впереди» реальной печати.
 
@@ -732,14 +806,17 @@ class PrinterQueue:
           * mileage_gate        (TSC) — контроль по пробегу печати (~!@);
           * buffer_control == 'formats' (ZPL/Zebra) — по числу форматов
             в буфере принтера (~HS eee).
+
+        sock — рабочее постоянное подключение (Zebra); если None, статус
+        запрашивается свежим подключением (TSC, между пачками).
         """
         if driver.mileage_gate:
             if label_inches and task.tsc_mileage_start:
                 await self._wait_for_label_consumption(task, i, label_inches)
         elif driver.buffer_control == 'formats':
-            await self._wait_for_formats_consumption(task, i)
+            await self._wait_for_formats_consumption(task, i, sock=sock)
 
-    async def _wait_for_formats_consumption(self, task: PrintTask, i: int):
+    async def _wait_for_formats_consumption(self, task: PrintTask, i: int, sock=None):
         """ZPL/Zebra: гейт очереди по числу форматов в буфере (~HS eee).
 
         Перед отправкой пачки ждём, пока «впереди» реальной печати останется
@@ -748,9 +825,14 @@ class PrinterQueue:
         Принтер может печатать медленно: ждём столько, сколько нужно, и не
         «заливаем» его очередями (как TSC по пробегу — здесь по ~HS).
 
-        Уровень запрашивается СВЕЖИМ подключением (между пачками принтер
-        свободен; внутри пачки соединение занято — поэтому метод вызывается
-        только при batch_conn is None).
+        Дополнительно ждём, если выставлен флаг buffer_full (~HS f=1), даже
+        когда счётчик форматов ещё ниже лимита: приёмный буфер переполнен.
+        partial_format (h=1) — признак оборванного формата: прерываем печать
+        ошибкой, чтобы внешний цикл пересинхронизировал поток.
+
+        При sock=None уровень запрашивается СВЕЖИМ подключением (TSC, между
+        пачками). Для Zebra передаётся постоянное подключение задания —
+        ~HS идёт по тому же TCP-потоку после завершённых ^XZ.
         """
         printer_addr = f"{task.printer_ip}:{task.printer_port}"
         batch_size = max(1, task.batch_size)
@@ -763,8 +845,8 @@ class PrinterQueue:
             if self._is_cancelled(task):
                 raise ConnectionError("Задание отменено при ожидании печати")
 
-            status = await check_printer_status_async(
-                task.printer_ip, task.printer_port, task.printer_type, timeout=1.0,
+            status = await self._query_status(
+                task, sock, timeout=2.0 if sock is not None else 1.0,
             )
             if not status.get('ok'):
                 # Принтер/сеть недоступны — ждём и пробуем снова.
@@ -772,22 +854,33 @@ class PrinterQueue:
                 continue
             if status.get('paused'):
                 raise ConnectionError("Принтер перешёл в паузу во время печати")
+            if status.get('partial_format'):
+                raise ConnectionError(
+                    "Принтер сообщает о незавершённом формате (partial format)"
+                )
 
             level_raw = status.get('formats_in_buffer', '0')
+            buffer_full = bool(status.get('buffer_full'))
             if level_raw in ('?', '', None):
-                # Уровень буфера недоступен — гейт отключается (печатаем пачками
-                # без ограничения, как раньше).
-                return
-            level = int(level_raw)
-            if level <= max_ahead:
-                return
+                # Уровень неизвестен: если переполнения нет — гейт отключается
+                # (печатаем пачками без ограничения, как раньше), иначе ждём.
+                if not buffer_full:
+                    return
+                level = None
+            else:
+                level = int(level_raw)
+                if level <= max_ahead and not buffer_full:
+                    return
 
             if not stall_warned and time.monotonic() - stall_since > PRINT_STALL_WARN_SECONDS:
                 stall_warned = True
                 logger.warning(
-                    "Принтер %s не печатает уже %dс — в очереди принтера %d этикеток "
-                    "(лимит %d). Жду освобождения (принтер может печатать медленно)",
-                    printer_addr, PRINT_STALL_WARN_SECONDS, level, buffer_limit,
+                    "Принтер %s не печатает уже %dс — в очереди принтера %s этикеток "
+                    "(лимит %d, buffer_full=%s). Жду освобождения (принтер может "
+                    "печатать медленно)",
+                    printer_addr, PRINT_STALL_WARN_SECONDS,
+                    level if level is not None else level_raw, buffer_limit,
+                    buffer_full,
                 )
             await asyncio.sleep(BUFFER_CHECK_INTERVAL)
 
@@ -823,6 +916,10 @@ class PrinterQueue:
 
         if status.get('paused'):
             raise ConnectionError("Принтер перешёл в паузу во время печати")
+        if status.get('partial_format'):
+            raise ConnectionError(
+                "Принтер сообщает о незавершённом формате (partial format)"
+            )
 
         # Общий путь: флаг переполнения / количество форматов (Zebra).
         level_raw = status.get('formats_in_buffer', '0')
@@ -860,6 +957,10 @@ class PrinterQueue:
                 )
             if status.get('paused'):
                 raise ConnectionError("Принтер перешёл в паузу во время печати")
+            if status.get('partial_format'):
+                raise ConnectionError(
+                    "Принтер сообщает о незавершённом формате (partial format)"
+                )
 
             if status.get('buffer_full'):
                 continue  # буфер всё ещё заполнен
