@@ -25,6 +25,7 @@ from abc import ABC
 from helpers.printers import (
     _parse_tsc_status,
     _parse_zebra_hs,
+    _read_zebra_hs_response,
     check_printer_status,      # Zebra ~HS
     check_printer_status_tsc,  # TSC <ESC>!S / <ESC>!?
     check_tsc_mileage,
@@ -60,6 +61,11 @@ class PrinterDriver(ABC):
 
     # Поведение очереди печати.
     batch_send: bool = False
+    # При batch_send=True: держать одно TCP-подключение на всё задание
+    # (пачки нужны только для гейта/коммита прогресса), а не открывать
+    # новое соединение на каждую пачку. Для Zebra это устраняет гонку
+    # между потоком этикеток и отдельными подключениями ~HS.
+    persistent_batch_send: bool = False
     mileage_gate: bool = False
     buffer_control: str = 'formats'
 
@@ -77,22 +83,31 @@ class PrinterDriver(ABC):
     def status_on_socket(self, sock, timeout: float = 1.0) -> dict:
         """Статус по уже открытому сокету (во время печати)."""
         try:
+            original_timeout = sock.gettimeout()
+        except (AttributeError, OSError):
+            original_timeout = None
+        try:
+            # Перед новым ~HS сбрасываем возможный «хвост» предыдущего ответа
+            # (например, если прошлый опрос не дождался третьей строки):
+            # иначе он будет принят за начало нового статуса.
+            try:
+                sock.settimeout(0.0)
+                while sock.recv(4096):
+                    pass
+            except (BlockingIOError, socket.timeout, OSError):
+                pass
+
             sock.settimeout(min(timeout, 2.0))
             sock.sendall(self.status_cmd)
-            response = b''
-            while True:
-                try:
-                    chunk = sock.recv(512)
-                    if not chunk:
-                        break
-                    response += chunk
-                    if response.count(b'\x03\r\n') >= 2:
-                        break
-                except socket.timeout:
-                    break
+            response = _read_zebra_hs_response(sock, timeout=timeout)
             return _parse_zebra_hs(response)
         except (socket.timeout, ConnectionResetError, ConnectionError, OSError) as e:
             return {'ok': False, 'error': str(e)}
+        finally:
+            try:
+                sock.settimeout(original_timeout)
+            except (AttributeError, OSError):
+                pass
 
     # ── Управление ─────────────────────────────────────────────────────
 
@@ -159,19 +174,22 @@ class PrinterDriver(ABC):
 
 
 class ZebraDriver(PrinterDriver):
-    """Принтеры Zebra (ZPL) с пачечной отправкой и контролем буфера по ~HS.
+    """Принтеры Zebra (ZPL) с контролем буфера по ~HS.
 
-    Пачечная отправка (как у TSC): этикетки уходят пачками по batch_size,
-    между пачками принтер свободен и отвечает на статус, а гейт по числу
-    форматов в буфере (~HS eee) не позволяет «заливать» очередь медленного
-    принтера больше, чем на buffer_limit этикеток «впереди» печати.
+    Этикетки отправляются пачками по batch_size, но по ОДНОМУ постоянному
+    TCP-подключению на задание: гейт по числу форматов в буфере (~HS eee)
+    не позволяет «заливать» очередь медленного принтера больше, чем на
+    buffer_limit этикеток «впереди» печати. Запрос статуса идёт по тому же
+    соединению сразу после завершённых форматов — это упорядоченный барьер,
+    без гонки с параллельными подключениями (~HS и данных).
     """
 
     key = 'zebra'
     label = 'Zebra'
-    description = 'ZPL-принтеры Zebra (ZT/ZX и др.) — пачечная отправка, контроль буфера по ~HS'
+    description = 'ZPL-принтеры Zebra (ZT/ZX и др.) — контроль буфера по ~HS, постоянное соединение'
 
     batch_send = True
+    persistent_batch_send = True
 
     # ── Параметры печати и пауза (команды SGD, работают по TCP 9100) ─────
 
@@ -259,12 +277,21 @@ class TscDriver(PrinterDriver):
 
     def status_on_socket(self, sock, timeout: float = 1.0) -> dict:
         try:
+            original_timeout = sock.gettimeout()
+        except (AttributeError, OSError):
+            original_timeout = None
+        try:
             sock.settimeout(min(timeout, 2.0))
             sock.sendall(b'\x1b!S')
             data = sock.recv(32)
             return _parse_tsc_status(data)
         except (socket.timeout, ConnectionResetError, ConnectionError, OSError) as e:
             return {'ok': False, 'error': str(e)}
+        finally:
+            try:
+                sock.settimeout(original_timeout)
+            except (AttributeError, OSError):
+                pass
 
     def mileage(self, ip: str, port: int = 9100, timeout: float = 1.5):
         return check_tsc_mileage(ip, port, timeout)
