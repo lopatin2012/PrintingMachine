@@ -15,6 +15,8 @@
         printers = [];
     }
 
+    const SETTINGS_STORAGE_KEY = 'datamatrix_file_print_settings_v1';
+
     const state = {
         codes: [],
         fileName: '',
@@ -25,6 +27,7 @@
         previewIndex: 0,
         previewToken: 0,
         previewTimer: null,
+        settingsTimer: null,
         busy: false,
     };
 
@@ -143,6 +146,84 @@
         return s.width_mm >= 5 && s.width_mm <= 400
             && s.height_mm >= 5 && s.height_mm <= 400
             && s.module_dots >= 1 && s.module_dots <= 20;
+    }
+
+    function readSavedSettings() {
+        let raw = null;
+        try {
+            raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+        } catch (e) {
+            return null;
+        }
+        if (!raw) return null;
+        try {
+            const data = JSON.parse(raw);
+            return data && typeof data === 'object' ? data : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function setSavedNumber(input, value, round) {
+        const text = String(value == null ? '' : value).trim().replace(',', '.');
+        if (!text) return;
+        let parsed = parseFloat(text);
+        if (!Number.isFinite(parsed)) return;
+        if (round) parsed = Math.round(parsed);
+        const min = parseFloat(input.min || '0');
+        const max = parseFloat(input.max || '0');
+        input.value = String(clamp(parsed, min, max));
+    }
+
+    function restoreSettings() {
+        const saved = readSavedSettings();
+        if (!saved) return;
+
+        if (typeof saved.printer_id === 'string' && saved.printer_id) {
+            for (let i = 0; i < el.printer.options.length; i += 1) {
+                if (el.printer.options[i].value === saved.printer_id) {
+                    el.printer.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+
+        setSavedNumber(el.width, saved.width_mm);
+        setSavedNumber(el.height, saved.height_mm);
+        setSavedNumber(el.module, saved.module_dots, true);
+        setSavedNumber(el.offsetX, saved.offset_x_mm);
+        setSavedNumber(el.offsetY, saved.offset_y_mm);
+    }
+
+    function inputsFilled() {
+        return [el.width, el.height, el.module].every(function (input) {
+            const text = String(input.value || '').trim().replace(',', '.');
+            return text !== '' && Number.isFinite(parseFloat(text));
+        });
+    }
+
+    function persistSettingsNow() {
+        if (!inputsFilled() || !settingsValid()) return;
+        const printer = currentPrinter();
+        const settings = getSettings();
+        const payload = {
+            printer_id: printer ? printer.id : '',
+            width_mm: settings.width_mm,
+            height_mm: settings.height_mm,
+            module_dots: settings.module_dots,
+            offset_x_mm: settings.offset_x_mm,
+            offset_y_mm: settings.offset_y_mm,
+        };
+        try {
+            window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+            // localStorage может быть недоступен (приватный режим/ограничения браузера).
+        }
+    }
+
+    function scheduleSaveSettings() {
+        clearTimeout(state.settingsTimer);
+        state.settingsTimer = setTimeout(persistSettingsNow, 250);
     }
 
     function showAlert(message, kind) {
@@ -484,12 +565,14 @@
     el.printer.addEventListener('change', function () {
         updateModuleHint();
         schedulePreview();
+        persistSettingsNow();
     });
 
     [el.width, el.height, el.module].forEach(function (input) {
         input.addEventListener('input', function () {
             updateModuleHint();
             schedulePreview();
+            scheduleSaveSettings();
         });
         input.addEventListener('change', function () {
             const min = parseFloat(input.min || '1');
@@ -497,15 +580,20 @@
             input.value = String(clamp(numberValue(input, min), min, max));
             updateModuleHint();
             schedulePreview();
+            persistSettingsNow();
         });
     });
 
     function onOffsetInput() {
         updateOffsetLabels();
         schedulePreview();
+        scheduleSaveSettings();
     }
     el.offsetX.addEventListener('input', onOffsetInput);
     el.offsetY.addEventListener('input', onOffsetInput);
+    [el.offsetX, el.offsetY].forEach(function (input) {
+        input.addEventListener('change', persistSettingsNow);
+    });
 
     document.querySelectorAll('.dmf-nudge').forEach(function (button) {
         button.addEventListener('click', function () {
@@ -516,6 +604,7 @@
             const max = parseFloat(input.max || '30');
             input.value = String(clamp(numberValue(input, 0) + delta, min, max));
             onOffsetInput();
+            persistSettingsNow();
         });
     });
 
@@ -523,6 +612,7 @@
         el.offsetX.value = '0';
         el.offsetY.value = '0';
         onOffsetInput();
+        persistSettingsNow();
     });
 
     el.prevCode.addEventListener('click', function () {
@@ -731,7 +821,8 @@
 
     // ── Инициализация ───────────────────────────────────────────────────────
 
-    if (el.printer.options.length === 2) {
+    restoreSettings();
+    if (!el.printer.value && el.printer.options.length === 2) {
         el.printer.selectedIndex = 1; // единственный принтер — выбрать сразу
     }
     updateOffsetLabels();
@@ -741,6 +832,7 @@
     showPreviewPlaceholder(currentPrinter()
         ? 'Загрузите файл с кодами'
         : 'Загрузите файл и выберите принтер');
+    window.addEventListener('pagehide', persistSettingsNow);
     refreshJobs();
     setInterval(function () {
         if (!document.hidden) refreshJobs();
