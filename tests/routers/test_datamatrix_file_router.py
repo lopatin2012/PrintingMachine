@@ -5,11 +5,21 @@
 схему задания без продукта/шаблона.
 """
 
+import asyncio
+import io
 from datetime import date
 from types import SimpleNamespace
 from uuid import uuid4
 
-from routers.datamatrix_file import LabelSettings, _layout_for, _printer_payload
+from fastapi import UploadFile
+
+from routers.datamatrix_file import (
+    FilePrintRequest,
+    LabelSettings,
+    _layout_for,
+    _printer_payload,
+    parse_datamatrix_file,
+)
 from schemas import PrintJobCreate
 from services.datamatrix_file import layout_dpi
 
@@ -70,3 +80,27 @@ def test_file_print_job_schema_allows_no_product_and_template():
     assert job.template_id is None
     assert job.source_file == 'codes.csv'
     assert job.boxes_count == 3
+
+
+def test_parse_endpoint_accepts_more_than_20000_codes():
+    count = 20001
+    raw = '\n'.join(f'CODE{index:06d}' for index in range(count)).encode('utf-8')
+    upload = UploadFile(io.BytesIO(raw), filename='big.txt')
+
+    result = asyncio.run(parse_datamatrix_file(
+        file=upload,
+        current_user=SimpleNamespace(login='tester'),
+    ))
+
+    assert result['success'] is True
+    assert result['count'] == count
+    assert len(result['codes']) == count
+    assert result['codes'][0] == 'CODE000000'
+    assert result['codes'][-1] == 'CODE020000'
+
+
+def test_file_print_request_accepts_more_than_20000_codes():
+    codes = ['CODE'] * 20001
+    request = FilePrintRequest(printer_id=uuid4(), codes=codes)
+
+    assert len(request.codes) == 20001

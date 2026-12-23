@@ -34,9 +34,8 @@ from services.datamatrix_renderer import (
 
 logger = logging.getLogger(__name__)
 
-# Ограничения загрузки: защищают сервис от случайно огромного файла.
-MAX_FILE_BYTES = 10 * 1024 * 1024
-MAX_CODES = 20000
+# Количество кодов и размер файла не ограничиваются: файл может содержать
+# любое количество кодов. Ограничение только на длину одного кода.
 # Предел полезной нагрузки ECC200 (байт). Более длинная строка не кодируется.
 MAX_CODE_BYTES = 1558
 
@@ -192,11 +191,6 @@ def parse_codes_file(raw: bytes, filename: str = '') -> ParsedCodes:
     """
     if not raw:
         raise CodesFileError('Файл пустой — загрузите файл с кодами DataMatrix.')
-    if len(raw) > MAX_FILE_BYTES:
-        raise CodesFileError(
-            f'Файл слишком большой ({len(raw) / 1024 / 1024:.1f} МБ). '
-            f'Максимум — {MAX_FILE_BYTES // 1024 // 1024} МБ.'
-        )
     if (filename.lower().endswith(('.xlsx', '.xls', '.xlsm', '.xlsb'))
             or raw.startswith((b'PK\x03\x04', b'\xd0\xcf\x11\xe0'))):
         raise CodesFileError(
@@ -215,12 +209,6 @@ def parse_codes_file(raw: bytes, filename: str = '') -> ParsedCodes:
     if values and _is_header(values[0]):
         values = values[1:]
         header_skipped = True
-
-    if len(values) > MAX_CODES:
-        raise CodesFileError(
-            f'В файле {len(values)} кодов — больше допустимых {MAX_CODES}. '
-            f'Разделите файл на части.'
-        )
 
     codes: List[str] = []
     invalid: List[str] = []

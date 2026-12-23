@@ -30,8 +30,6 @@ from schemas import PrintJobCreate
 from security import get_current_user
 from services.datamatrix_file import (
     MAX_CODE_BYTES,
-    MAX_CODES,
-    MAX_FILE_BYTES,
     CodesFileError,
     LabelLayout,
     LabelLayoutError,
@@ -181,11 +179,7 @@ async def parse_datamatrix_file(
         current_user: User = Depends(get_current_user)
 ):
     """Разобрать загруженный файл и вернуть коды для превью/печати."""
-    raw = await file.read(MAX_FILE_BYTES + 1)
-    if len(raw) > MAX_FILE_BYTES:
-        return _error(
-            f'Файл слишком большой. Максимум — {MAX_FILE_BYTES // 1024 // 1024} МБ.'
-        )
+    raw = await file.read()
 
     try:
         parsed = parse_codes_file(raw, file.filename or '')
@@ -255,8 +249,6 @@ async def print_datamatrix_file(
     codes = [code for code in payload.codes if code]
     if not codes:
         return _error('Нет кодов для печати.')
-    if len(codes) > MAX_CODES:
-        return _error(f'Слишком много кодов за раз (максимум {MAX_CODES}).')
     for index, code in enumerate(codes):
         if len(code.encode('utf-8')) > MAX_CODE_BYTES:
             return _error(
