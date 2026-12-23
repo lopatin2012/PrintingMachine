@@ -104,6 +104,20 @@ def test_parse_duplicates_are_kept_and_counted():
     assert parsed.duplicates == 1
 
 
+def test_parse_accepts_more_than_20000_codes_and_file_over_10mb():
+    count = 20001
+    suffix = 'A' * 520
+    raw = '\n'.join(f'{index:06d}{suffix}' for index in range(count)).encode('utf-8')
+
+    assert len(raw) > 10 * 1024 * 1024
+    parsed = parse_codes_file(raw, 'big.txt')
+
+    assert len(parsed.codes) == count
+    assert parsed.codes[0] == '000000' + suffix
+    assert parsed.codes[-1] == '020000' + suffix
+    assert parsed.invalid == []
+
+
 def test_parse_skips_too_long_and_nul_codes():
     too_long = 'A' * (MAX_CODE_BYTES + 1)
     raw = f'{CODE}\n{too_long}\nBAD\x00CODE\n'.encode('utf-8')
