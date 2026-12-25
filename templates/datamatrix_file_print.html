@@ -11,7 +11,7 @@
 {% block header_title %}Печать DataMatrix из файла{% endblock %}
 
 {% block subtitle %}
-<div class="subtitle">Загрузите файл с кодами, настройте положение символа и напечатайте этикетки</div>
+<div class="subtitle">Загрузите файл с кодами, проверьте позиционирование и запустите печать</div>
 {% endblock %}
 
 {% block back_link %}
@@ -27,14 +27,14 @@
 {% else %}
 <div class="dmf-layout" id="dmfApp" data-printers='{{ printers|tojson }}'>
     <div class="dmf-main">
-        <!-- Шаг 1. Файл -->
-        <section class="dmf-card">
-            <div class="dmf-card-header">
-                <span class="dmf-step">1</span>
+        <!-- Файл с кодами -->
+        <section class="dmf-card dmf-upload-card">
+            <div class="dmf-section-head">
                 <div>
                     <h2>Файл с кодами</h2>
-                    <p>Один код DataMatrix в строке — TXT или CSV</p>
+                    <p>Один код DataMatrix в строке</p>
                 </div>
+                <span class="dmf-section-meta">TXT / CSV</span>
             </div>
 
             <div class="dmf-dropzone" id="dmDropZone" tabindex="0" role="button"
@@ -42,9 +42,11 @@
                 <input type="file" id="dmFileInput" hidden
                        accept=".txt,.csv,.tsv,text/plain,text/csv">
                 <div class="dmf-drop-icon">📄</div>
-                <p class="dmf-drop-title">Перетащите файл сюда</p>
-                <p class="dmf-drop-sub">или <span class="dmf-link">выберите через проводник</span></p>
-                <p class="form-hint">TXT / CSV, кодировка UTF-8 или Windows-1251</p>
+                <div class="dmf-drop-text">
+                    <p class="dmf-drop-title">Перетащите файл сюда
+                        <span class="dmf-link">или выберите через проводник</span></p>
+                    <p class="dmf-drop-sub">UTF-8 или Windows-1251 · количество кодов не ограничено</p>
+                </div>
             </div>
 
             <div class="dmf-file-summary hidden" id="dmFileSummary">
@@ -58,126 +60,124 @@
 
             <div class="dmf-warnings hidden" id="dmFileWarnings"></div>
 
-            <div class="dmf-codes-peek hidden" id="dmCodesPeek">
-                <div class="dmf-codes-peek-title">Первые коды в файле</div>
+            <details class="dmf-codes-peek hidden" id="dmCodesPeek">
+                <summary class="dmf-codes-peek-title">Первые коды в файле</summary>
                 <ol id="dmCodesList"></ol>
-            </div>
+            </details>
         </section>
 
-        <!-- Шаг 2. Принтер и этикетка -->
-        <section class="dmf-card">
-            <div class="dmf-card-header">
-                <span class="dmf-step">2</span>
-                <div>
-                    <h2>Принтер и этикетка</h2>
-                    <p>Размер этикетки и положение символа</p>
-                </div>
-            </div>
+        <!-- Настройки (по умолчанию свёрнуты) -->
+        <details class="dmf-card dmf-settings-card" id="dmSettings">
+            <summary class="dmf-settings-summary">
+                <span class="dmf-settings-icon" aria-hidden="true">⚙</span>
+                <span class="dmf-settings-head">
+                    <span class="dmf-settings-title">Принтер и этикетка</span>
+                    <span class="dmf-settings-current" id="dmSettingsSummary">
+                        Выберите принтер и размер этикетки
+                    </span>
+                </span>
+                <span class="dmf-settings-toggle">
+                    <span class="dmf-settings-toggle-closed">Настроить</span>
+                    <span class="dmf-settings-toggle-open">Свернуть</span>
+                </span>
+                <span class="dmf-settings-chevron" aria-hidden="true">▾</span>
+            </summary>
 
-            <div class="form-group">
-                <label class="form-label" for="dmPrinter">Принтер</label>
-                <select id="dmPrinter" class="form-input">
-                    <option value="">— выберите принтер —</option>
-                    {% for p in printers %}
-                    <option value="{{ p.id }}" data-dpi="{{ p.dpi }}"
-                            data-type="{{ p.printer_type }}">
-                        {{ p.name }} — {{ p.type_label }} ({{ p.line_name }})
-                    </option>
-                    {% endfor %}
-                </select>
-                <div class="form-hint" id="dmPrinterHint">
-                    Печать идёт через общую очередь — как на странице печати этикеток.
-                    Настройки принтера, размера и положения запоминаются автоматически.
-                </div>
-            </div>
-
-            <div class="dmf-size-grid">
+            <div class="dmf-settings-body">
                 <div class="form-group">
-                    <label class="form-label" for="dmWidth">Ширина, мм</label>
-                    <input type="number" class="form-input" id="dmWidth"
-                           min="5" max="400" step="0.5" value="58">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="dmHeight">Высота, мм</label>
-                    <input type="number" class="form-input" id="dmHeight"
-                           min="5" max="400" step="0.5" value="40">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="dmModule">Модуль, точек</label>
-                    <input type="number" class="form-input" id="dmModule"
-                           min="1" max="20" step="1" value="6">
-                    <div class="form-hint" id="dmModuleHint">6 точек ≈ 0,75 мм при 203 dpi</div>
-                </div>
-            </div>
-
-            <div class="dmf-offset-block">
-                <div class="dmf-offset-head">
-                    <span class="form-label">Положение символа</span>
-                    <button type="button" class="dmf-reset-offsets" id="dmResetOffsets">
-                        По центру
-                    </button>
-                </div>
-
-                <div class="dmf-offset-row">
-                    <span class="dmf-offset-label">Влево / вправо</span>
-                    <div class="dmf-offset-controls">
-                        <button type="button" class="btn-secondary dmf-nudge"
-                                data-axis="x" data-delta="-1" title="Сдвинуть влево на 1 мм">←</button>
-                        <input type="range" id="dmOffsetX" min="-30" max="30" step="0.5" value="0">
-                        <button type="button" class="btn-secondary dmf-nudge"
-                                data-axis="x" data-delta="1" title="Сдвинуть вправо на 1 мм">→</button>
-                        <output class="dmf-offset-value" id="dmOffsetXValue">0 мм</output>
+                    <label class="form-label" for="dmPrinter">Принтер</label>
+                    <select id="dmPrinter" class="form-input">
+                        <option value="">— выберите принтер —</option>
+                        {% for p in printers %}
+                        <option value="{{ p.id }}" data-name="{{ p.name }}" data-dpi="{{ p.dpi }}"
+                                data-type="{{ p.printer_type }}">
+                            {{ p.name }} — {{ p.type_label }} ({{ p.line_name }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-hint" id="dmPrinterHint">
+                        Печать идёт через общую очередь — как на странице печати этикеток.
+                        Настройки принтера, размера и положения запоминаются автоматически.
                     </div>
                 </div>
 
-                <div class="dmf-offset-row">
-                    <span class="dmf-offset-label">Вверх / вниз</span>
-                    <div class="dmf-offset-controls">
-                        <button type="button" class="btn-secondary dmf-nudge"
-                                data-axis="y" data-delta="-1" title="Сдвинуть вверх на 1 мм">↑</button>
-                        <input type="range" id="dmOffsetY" min="-30" max="30" step="0.5" value="0">
-                        <button type="button" class="btn-secondary dmf-nudge"
-                                data-axis="y" data-delta="1" title="Сдвинуть вниз на 1 мм">↓</button>
-                        <output class="dmf-offset-value" id="dmOffsetYValue">0 мм</output>
+                <div class="dmf-size-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="dmWidth">Ширина, мм</label>
+                        <input type="number" class="form-input" id="dmWidth"
+                               min="5" max="400" step="0.5" value="58">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dmHeight">Высота, мм</label>
+                        <input type="number" class="form-input" id="dmHeight"
+                               min="5" max="400" step="0.5" value="40">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dmModule">Модуль, точек</label>
+                        <input type="number" class="form-input" id="dmModule"
+                               min="1" max="20" step="1" value="6">
+                        <div class="form-hint" id="dmModuleHint">6 точек ≈ 0,75 мм при 203 dpi</div>
                     </div>
                 </div>
 
-                <div class="form-hint">
-                    Символ не выйдет за пределы этикетки: смещение ограничивается
-                    автоматически. Если символ слишком большой — уменьшите модуль
-                    или увеличьте этикетку.
+                <div class="dmf-offset-block">
+                    <div class="dmf-offset-head">
+                        <span class="form-label">Положение символа</span>
+                        <button type="button" class="dmf-reset-offsets" id="dmResetOffsets">
+                            По центру
+                        </button>
+                    </div>
+
+                    <div class="dmf-offset-row">
+                        <span class="dmf-offset-label">Влево / вправо</span>
+                        <div class="dmf-offset-controls">
+                            <button type="button" class="btn-secondary dmf-nudge"
+                                    data-axis="x" data-delta="-1" title="Сдвинуть влево на 1 мм">←</button>
+                            <input type="range" id="dmOffsetX" min="-30" max="30" step="0.5" value="0">
+                            <button type="button" class="btn-secondary dmf-nudge"
+                                    data-axis="x" data-delta="1" title="Сдвинуть вправо на 1 мм">→</button>
+                            <output class="dmf-offset-value" id="dmOffsetXValue">0 мм</output>
+                        </div>
+                    </div>
+
+                    <div class="dmf-offset-row">
+                        <span class="dmf-offset-label">Вверх / вниз</span>
+                        <div class="dmf-offset-controls">
+                            <button type="button" class="btn-secondary dmf-nudge"
+                                    data-axis="y" data-delta="-1" title="Сдвинуть вверх на 1 мм">↑</button>
+                            <input type="range" id="dmOffsetY" min="-30" max="30" step="0.5" value="0">
+                            <button type="button" class="btn-secondary dmf-nudge"
+                                    data-axis="y" data-delta="1" title="Сдвинуть вниз на 1 мм">↓</button>
+                            <output class="dmf-offset-value" id="dmOffsetYValue">0 мм</output>
+                        </div>
+                    </div>
+
+                    <div class="form-hint">
+                        Символ не выйдет за пределы этикетки: смещение ограничивается
+                        автоматически. Если символ слишком большой — уменьшите модуль
+                        или увеличьте этикетку.
+                    </div>
                 </div>
             </div>
-        </section>
+        </details>
 
-        <!-- Шаг 3. Печать -->
-        <section class="dmf-card">
-            <div class="dmf-card-header">
-                <span class="dmf-step">3</span>
+        <!-- Печать -->
+        <section class="dmf-card dmf-action-card">
+            <div class="dmf-action-head">
                 <div>
                     <h2>Печать</h2>
                     <p>Сначала проверьте позиционирование на тестовых этикетках</p>
                 </div>
-            </div>
-
-            <div class="dmf-stats">
-                <div class="dmf-stat">
-                    <span class="dmf-stat-value" id="dmTotalCount">0</span>
-                    <span class="dmf-stat-label">всего кодов</span>
-                </div>
-                <div class="dmf-stat dmf-stat-used">
-                    <span class="dmf-stat-value" id="dmUsedCount">0</span>
-                    <span class="dmf-stat-label">в тесте</span>
-                </div>
-                <div class="dmf-stat dmf-stat-left">
-                    <span class="dmf-stat-value" id="dmLeftCount">0</span>
-                    <span class="dmf-stat-label">к печати</span>
+                <div class="dmf-stats-inline" aria-label="Статистика по кодам">
+                    <span>Всего <strong id="dmTotalCount">0</strong></span>
+                    <span class="dmf-stat-used">В тесте <strong id="dmUsedCount">0</strong></span>
+                    <span class="dmf-stat-left">К печати <strong id="dmLeftCount">0</strong></span>
                 </div>
             </div>
 
             <div class="dmf-print-actions">
                 <div class="dmf-test-box">
-                    <label class="form-label" for="dmTestCount">Тестовых этикеток</label>
+                    <label class="form-label" for="dmTestCount">Тест, этикеток</label>
                     <input type="number" class="form-input dmf-test-count" id="dmTestCount"
                            min="1" max="20" step="1" value="2">
                     <button type="button" class="btn-secondary dmf-btn" id="dmTestBtn" disabled>
@@ -189,12 +189,14 @@
                 </button>
             </div>
 
-            <div class="dmf-test-note" id="dmTestNote">
-                Тестовые коды исключаются из полной печати автоматически.
+            <div class="dmf-print-footer">
+                <div class="dmf-test-note" id="dmTestNote">
+                    Тестовые коды исключаются из полной печати автоматически.
+                </div>
+                <button type="button" class="dmf-reset-test hidden" id="dmResetTest">
+                    Сбросить тестовые коды
+                </button>
             </div>
-            <button type="button" class="dmf-reset-test hidden" id="dmResetTest">
-                Сбросить тестовые коды
-            </button>
         </section>
     </div>
 
@@ -230,25 +232,20 @@
         </div>
 
         <div class="alert error hidden" id="dmAlert"></div>
-
-        <div class="dmf-preview-hint">
-            Превью рассчитывается локально по тем же координатам и размеру модуля,
-            что и печать.
-        </div>
     </aside>
 </div>
 
-<!-- Последние задания -->
-<section class="jobs-section dmf-jobs">
-    <h2 class="section-title">Последние задания</h2>
+<!-- Последние задания (свёрнуты, пока нет активной печати) -->
+<details class="jobs-section dmf-jobs" id="dmJobsSection">
+    <summary class="dmf-jobs-summary">
+        <span class="dmf-jobs-title">Последние задания</span>
+        <span class="dmf-jobs-count" id="dmJobsCount">0</span>
+        <span class="dmf-jobs-chevron" aria-hidden="true">▾</span>
+    </summary>
     <div class="compact-jobs-list" id="dmJobsList">
-        <div class="empty-state">
-            <div class="empty-icon">⏳</div>
-            <h3>Заданий пока нет</h3>
-            <p>Запустите тестовую или полную печать</p>
-        </div>
+        <div class="dmf-jobs-empty">Заданий пока нет.</div>
     </div>
-</section>
+</details>
 {% endif %}
 {% endblock %}
 
