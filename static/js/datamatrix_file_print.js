@@ -29,6 +29,7 @@
         previewTimer: null,
         settingsTimer: null,
         busy: false,
+        jobsAutoOpened: false,
     };
 
     const el = {
@@ -44,6 +45,7 @@
 
         printer: document.getElementById('dmPrinter'),
         printerHint: document.getElementById('dmPrinterHint'),
+        settingsSummary: document.getElementById('dmSettingsSummary'),
         width: document.getElementById('dmWidth'),
         height: document.getElementById('dmHeight'),
         module: document.getElementById('dmModule'),
@@ -74,6 +76,8 @@
 
         alert: document.getElementById('dmAlert'),
         jobs: document.getElementById('dmJobsList'),
+        jobsSection: document.getElementById('dmJobsSection'),
+        jobsCount: document.getElementById('dmJobsCount'),
     };
 
     // ── Утилиты ─────────────────────────────────────────────────────────────
@@ -125,7 +129,7 @@
         if (!option || !option.value) return null;
         return {
             id: option.value,
-            name: option.textContent.trim(),
+            name: option.dataset.name || option.textContent.trim(),
             dpi: parseInt(option.dataset.dpi || '203', 10) || 203,
             type: option.dataset.type || '',
         };
@@ -300,16 +304,46 @@
         }
     }
 
+    function formatMm(value) {
+        return String(Math.round(value * 10) / 10).replace('.', ',');
+    }
+
+    function formatOffset(value) {
+        return (value > 0 ? '+' : '') + String(Math.round(value * 10) / 10).replace('.', ',');
+    }
+
+    function updateSettingsSummary() {
+        if (!el.settingsSummary) return;
+        const printer = currentPrinter();
+        if (!printer) {
+            el.settingsSummary.textContent = 'Выберите принтер и размер этикетки';
+            return;
+        }
+        const settings = getSettings();
+        const parts = [
+            printer.name,
+            formatMm(settings.width_mm) + ' × ' + formatMm(settings.height_mm) + ' мм',
+            'модуль ' + settings.module_dots,
+        ];
+        if (settings.offset_x_mm !== 0 || settings.offset_y_mm !== 0) {
+            parts.push('смещение ' + formatOffset(settings.offset_x_mm) + ' / '
+                + formatOffset(settings.offset_y_mm) + ' мм');
+        }
+        el.settingsSummary.textContent = parts.join(' · ');
+    }
+
     function updateOffsetLabels() {
         const x = numberValue(el.offsetX, 0);
         const y = numberValue(el.offsetY, 0);
         el.offsetXValue.textContent = (x > 0 ? '+' : '') + x.toFixed(1).replace('.0', '') + ' мм';
         el.offsetYValue.textContent = (y > 0 ? '+' : '') + y.toFixed(1).replace('.0', '') + ' мм';
+        updateSettingsSummary();
     }
 
     function updateModuleHint() {
         const printer = currentPrinter();
         const module = Math.round(numberValue(el.module, 6));
+        updateSettingsSummary();
         if (!printer) {
             el.moduleHint.textContent = 'Размер модуля в точках принтера';
             return;
@@ -406,6 +440,7 @@
                         + actualX.toFixed(1).replace('.0', '') + ' мм';
                     el.offsetYValue.textContent = (actualY > 0 ? '+' : '')
                         + actualY.toFixed(1).replace('.0', '') + ' мм';
+                    updateSettingsSummary();
                 }
             }
         } catch (error) {
@@ -449,6 +484,7 @@
 
     function renderCodesPeek() {
         el.codesList.textContent = '';
+        if (el.codesPeek) el.codesPeek.open = false;
         if (!state.codes.length) {
             setHidden(el.codesPeek, true);
             return;
@@ -487,7 +523,7 @@
         el.fileName.textContent = state.fileName;
         el.fileMeta.textContent = meta.join(' · ');
         setHidden(el.fileSummary, false);
-        el.dropZone.classList.add('dmf-dropzone-compact');
+        setHidden(el.dropZone, true);
 
         renderWarnings(data);
         renderCodesPeek();
@@ -592,7 +628,10 @@
     el.offsetX.addEventListener('input', onOffsetInput);
     el.offsetY.addEventListener('input', onOffsetInput);
     [el.offsetX, el.offsetY].forEach(function (input) {
-        input.addEventListener('change', persistSettingsNow);
+        input.addEventListener('change', function () {
+            updateOffsetLabels();
+            persistSettingsNow();
+        });
     });
 
     document.querySelectorAll('.dmf-nudge').forEach(function (button) {
@@ -682,6 +721,10 @@
                 showAlert('Печать запущена: ' + data.codes_count + ' эт. на «'
                     + data.printer_name + '». Прогресс — в списке заданий ниже.', 'success');
             }
+            if (el.jobsSection) {
+                el.jobsSection.open = true;
+                state.jobsAutoOpened = true;
+            }
             refreshJobs();
         } catch (error) {
             showAlert(error.message, 'error');
@@ -726,13 +769,18 @@
 
     function renderJobs(jobs) {
         if (!el.jobs) return;
+        if (el.jobsCount) el.jobsCount.textContent = String(jobs.length);
         if (!jobs.length) {
-            el.jobs.innerHTML = '<div class="empty-state">'
-                + '<div class="empty-icon">⏳</div>'
-                + '<h3>Заданий пока нет</h3>'
-                + '<p>Запустите тестовую или полную печать</p>'
-                + '</div>';
+            el.jobs.innerHTML = '<div class="dmf-jobs-empty">Заданий пока нет — запустите тестовую или полную печать.</div>';
             return;
+        }
+
+        const hasActive = jobs.some(function (job) {
+            return job.status === 'pending' || job.status === 'processing';
+        });
+        if (hasActive && !state.jobsAutoOpened && el.jobsSection) {
+            el.jobsSection.open = true;
+            state.jobsAutoOpened = true;
         }
 
         el.jobs.innerHTML = jobs.slice(0, 8).map(function (job) {
