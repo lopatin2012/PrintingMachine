@@ -116,6 +116,28 @@ def _as_text(data) -> str:
     return str(data)
 
 
+def _strip_leading_fnc1(text: str) -> str:
+    """Убрать ведущие обозначения FNC1, чтобы не добавить его второй раз.
+
+    В файлах/шаблонах FNC1 может быть уже обозначен как GS (``\\x1d``) или
+    ZPL-escape (``\\1`` / ``_1``). Ведущий FNC1 в символе должен быть ровно
+    один — его всегда добавляет :func:`_encode_gs1`.
+    """
+    while text:
+        if text.startswith('\x1d'):
+            text = text[1:]
+            continue
+        matched = False
+        for esc in _FNC1_ZPL_ESCAPES:
+            if text.startswith(esc):
+                text = text[len(esc):]
+                matched = True
+                break
+        if not matched:
+            break
+    return text
+
+
 def is_gs1_data(data) -> bool:
     """Похоже ли на GS1-строку элементов (AI «01» + GTIN) или задан FNC1-escape.
 
@@ -124,14 +146,20 @@ def is_gs1_data(data) -> bool:
     (например, ``0460...``), поэтому под GS1 не попадает.
     """
     s = _as_text(data)
-    if s.startswith(_FNC1_ZPL_ESCAPES):
+    if s.startswith('\x1d') or s.startswith(_FNC1_ZPL_ESCAPES):
         return True
     # AI 01 (GTIN) + 14 цифр — надёжный признак GS1-строки.
     return len(s) >= 16 and s.startswith('01') and s[2:16].isdigit()
 
 
-def _encode_gs1(data) -> List[List[int]]:
-    """Закодировать GS1 Data Matrix (FNC1) через pystrich (порт Zint)."""
+def _encode_gs1(data, *, internal_fnc1: bool = True) -> List[List[int]]:
+    """Закодировать GS1 Data Matrix (FNC1) через pystrich (порт Zint).
+
+    ``internal_fnc1=True`` (шаблоны, UIP) заменяет каждый GS (``\\x1d``) на
+    FNC1 — нужно для разделения полей переменной длины. ``False`` (печать из
+    файла) ставит FNC1 только один раз в начале, а GS внутри кода оставляет
+    обычным символом данных.
+    """
     try:
         from pystrich.datamatrix import DataMatrixEncoder, DataMatrixData, FNC1
     except Exception as e:  # pragma: no cover - зависит от окружения
@@ -139,18 +167,24 @@ def _encode_gs1(data) -> List[List[int]]:
             f'pystrich недоступен, GS1 DataMatrix не закодировать: {e}'
         ) from e
 
-    s = _as_text(data)
-    for esc in _FNC1_ZPL_ESCAPES:
-        if s.startswith(esc):
-            s = s[len(esc):]
-            break
+    s = _strip_leading_fnc1(_as_text(data))
+    if not s:
+        raise DataMatrixEncodeError('Пустые данные для GS1 DataMatrix')
 
-    # Ведущий FNC1 + FNC1 вместо каждого разделителя GS (\x1d).
-    segments: List = [FNC1]
-    for i, part in enumerate(s.split('\x1d')):
-        if i:
-            segments.append(FNC1)
-        segments.append(part)
+    if internal_fnc1:
+        parts = [part for part in s.split('\x1d') if part]
+        if not parts:
+            raise DataMatrixEncodeError('Пустые данные для GS1 DataMatrix')
+
+        # Ровно один ведущий FNC1 + FNC1 вместо разделителей GS между полями.
+        segments: List = [FNC1]
+        for i, part in enumerate(parts):
+            if i:
+                segments.append(FNC1)
+            segments.append(part)
+    else:
+        # Только ведущий FNC1; внутренние GS остаются данными.
+        segments = [FNC1, s]
 
     payload = DataMatrixData(*segments, encoding='ascii')
     encoder = DataMatrixEncoder(payload, quiet_zone=0)
@@ -159,17 +193,20 @@ def _encode_gs1(data) -> List[List[int]]:
     return [[1 if cell else 0 for cell in row] for row in grid]
 
 
-def encode_datamatrix(data) -> List[List[int]]:
+def encode_datamatrix(data, *, internal_fnc1: bool = True) -> List[List[int]]:
     """Закодировать данные в матрицу DataMatrix (список строк 0/1).
 
     GS1-строки (AI «01» + GTIN или явный FNC1-escape) кодируются как GS1 Data
     Matrix (FNC1) через pystrich; остальные — через pylibdmtx. Возвращает
     матрицу символа ECC200 без тихой зоны. Бросает :class:`DataMatrixEncodeError`,
     если данные не кодируются.
+
+    ``internal_fnc1=False`` — FNC1 ставится только один раз в начале (режим
+    печати DataMatrix из файла).
     """
     if is_gs1_data(data):
         try:
-            return _encode_gs1(data)
+            return _encode_gs1(data, internal_fnc1=internal_fnc1)
         except DataMatrixEncodeError:
             raise
         except Exception as e:  # неожиданная ошибка pystrich — фолбэк на libdmtx
@@ -251,13 +288,17 @@ def render_datamatrix_image(
     orient: str = 'N',
     background: Tuple[int, int, int] = (255, 255, 255),
     foreground: Tuple[int, int, int] = (0, 0, 0),
+    internal_fnc1: bool = True,
 ) -> Image.Image:
     """Отрисовать DataMatrix в PIL-изображение (RGB).
 
     ``module_px`` — размер модуля в пикселях, ``quiet_zone`` — тихая зона в
-    модулях, ``orient`` — ориентация ZPL (N/R/I/B).
+    модулях, ``orient`` — ориентация ZPL (N/R/I/B). ``internal_fnc1``
+    передаётся в :func:`encode_datamatrix`.
     """
-    matrix = _rotate_matrix(encode_datamatrix(data), orient)
+    matrix = _rotate_matrix(
+        encode_datamatrix(data, internal_fnc1=internal_fnc1), orient
+    )
     rows, cols = len(matrix), len(matrix[0])
     module_px = max(1, int(module_px))
     quiet_zone = max(0, int(quiet_zone))
@@ -284,10 +325,12 @@ def render_datamatrix_png(
     module_px: int = DEFAULT_MODULE_PX,
     quiet_zone: int = DEFAULT_QUIET_ZONE,
     orient: str = 'N',
+    internal_fnc1: bool = True,
 ) -> bytes:
     """Отрисовать DataMatrix в PNG (bytes)."""
     img = render_datamatrix_image(
         data, module_px=module_px, quiet_zone=quiet_zone, orient=orient,
+        internal_fnc1=internal_fnc1,
     )
     import io
 

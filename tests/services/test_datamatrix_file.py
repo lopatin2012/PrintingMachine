@@ -57,6 +57,12 @@ def test_parse_txt_keeps_gs_separator():
     assert '\x1d' in parsed.codes[0]
 
 
+def test_parse_txt_strips_leading_gs_separator():
+    parsed = parse_codes_file(('\x1d' + CODE).encode('utf-8'), 'codes.txt')
+
+    assert parsed.codes == [CODE]
+
+
 def test_parse_cp1251():
     text = 'Код123'
     text_and_encoding = decode_codes_text(text.encode('cp1251'))
@@ -161,6 +167,14 @@ def test_validate_layout_normalizes_numbers():
 def test_validate_layout_rejects_bad_values(layout):
     with pytest.raises(LabelLayoutError):
         validate_layout(layout)
+
+
+def test_build_label_zpl_normalizes_leading_fnc1_once():
+    layout = LabelLayout(width_mm=58, height_mm=40, module_dots=6, dpi=203)
+    expected, _ = build_label_zpl(CODE, layout)
+    for prefix in ('\x1d', '\x1d\x1d', '\\1', '_1', '\\1\x1d'):
+        zpl, _ = build_label_zpl(prefix + CODE, layout)
+        assert zpl == expected, prefix
 
 
 def test_build_label_zpl_uses_raster_and_label_size():
@@ -272,7 +286,8 @@ def test_preview_png_has_label_size_and_decodes():
     assert symbol_area.convert('L').getextrema()[0] < 128
     decoded = dmtx_decode(symbol_area.convert('L'))
     assert decoded, 'превью должно читаться как DataMatrix'
-    assert decoded[0].data.decode('latin-1') == CODE.replace('\x1d', '')
+    # В режиме файла ведущий FNC1 один, а внутренний GS остаётся GS-байтом данных.
+    assert decoded[0].data.decode('latin-1') == CODE
 
 
 def test_preview_rejects_too_large_symbol():

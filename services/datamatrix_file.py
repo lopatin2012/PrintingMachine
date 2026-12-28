@@ -257,7 +257,7 @@ def find_unencodable_code(
     """
     for index, code in enumerate(codes):
         try:
-            matrix = encode_datamatrix(code)
+            matrix = encode_datamatrix(code, internal_fnc1=False)
             if layout is not None:
                 # Разные коды дают матрицы разного размера: проверяем, что
                 # каждая помещается на этикетку, а не только первая.
@@ -383,7 +383,7 @@ def build_label_zpl(code: str, layout: LabelLayout) -> Tuple[str, LabelGeometry]
         raise CodesFileError('Пустой код DataMatrix — этикетка не создана.')
 
     layout = validate_layout(layout)
-    matrix = encode_datamatrix(code)  # DataMatrixEncodeError пробрасываем
+    matrix = encode_datamatrix(code, internal_fnc1=False)  # DataMatrixEncodeError пробрасываем
     geometry = _geometry_from_matrix(matrix, layout)
 
     gfa, _width, _height = datamatrix_matrix_to_zpl_gfa(
@@ -414,7 +414,7 @@ def render_label_preview_png(code: str, layout: LabelLayout) -> Tuple[bytes, Lab
         raise CodesFileError('Пустой код DataMatrix — превью не построено.')
 
     layout = validate_layout(layout)
-    matrix = encode_datamatrix(code)
+    matrix = encode_datamatrix(code, internal_fnc1=False)
     geometry = _geometry_from_matrix(matrix, layout)
 
     canvas = Image.new(
@@ -426,6 +426,7 @@ def render_label_preview_png(code: str, layout: LabelLayout) -> Tuple[bytes, Lab
         code,
         module_px=geometry.module_dots,
         quiet_zone=geometry.quiet_zone,
+        internal_fnc1=False,
     )
     canvas.paste(symbol, (geometry.x_dots, geometry.y_dots))
 
