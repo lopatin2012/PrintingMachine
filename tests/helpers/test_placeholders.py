@@ -144,6 +144,19 @@ def test_uip_datamatrix_substitution():
     assert '{UIP}' not in result
 
 
+def test_uip_datamatrix_marker_only_when_requested():
+    from services.datamatrix_renderer import UIP_DM_MARKER
+
+    zpl = '^XA^BXN,10,200^FD{UIP}^FS^XZ'
+    plain = substitute_placeholders(zpl, **_kwargs(current_box=1))
+    marked = substitute_placeholders(
+        zpl, **_kwargs(current_box=1, mark_uip=True),
+    )
+    assert UIP_DM_MARKER not in plain
+    assert UIP_DM_MARKER in marked
+    assert marked.replace(UIP_DM_MARKER, '') == plain
+
+
 def test_uip_datamatrix_value_with_empty_gtin_unit():
     values = compute_placeholder_values(
         ALL_TEMPLATE, **_kwargs(gtin_unit=''),

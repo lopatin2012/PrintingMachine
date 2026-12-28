@@ -713,6 +713,7 @@ async def render_template_preview(
             article=article,
             uip_include_batch=uip_include_batch,
             datamatrix=preview_datamatrix,
+            mark_uip=True,
         )
 
         # Добавляем ^XZ если отсутствует (обязательная команда завершения этикетки ZPL)

@@ -95,6 +95,32 @@ def test_raster_matches_dot_size_of_bx():
     assert width % 6 == 0 and height % 6 == 0
 
 
+def test_uip_template_raster_has_single_fnc1_and_keeps_gs_data():
+    """{UIP} в превью/печати: FNC1 только в начале, оба GS остаются данными."""
+    from helpers.printers import build_uip_datamatrix
+    from services.datamatrix_renderer import UIP_DM_MARKER
+
+    expected = build_uip_datamatrix(
+        '04600000000017', '04600000000024', 'AB12', '260305', '00001',
+    )
+    zpl = substitute_placeholders(
+        '^XA^FO20,340^BXN,4,200^FD{UIP}^FS^XZ',
+        batch_number='1564', marking_date=date(2026, 3, 5),
+        expiration_date=date(2026, 3, 15), current_box=1,
+        gtin='04600000000017', gtin_unit='04600000000024',
+        article='AB12', uip_include_batch=True, mark_uip=True,
+    )
+    assert UIP_DM_MARKER + expected in zpl
+
+    out = rasterize_datamatrix(zpl)
+    assert UIP_DM_MARKER not in out
+    assert '^BX' not in out
+    assert '^GFA,' in out
+    decoded = _decode_gfa(out)
+    assert decoded
+    assert decoded[0].data.decode('latin-1') == expected
+
+
 def test_uip_template_is_rasterized_too():
     """UIP-шаблоны (цифровой ^BX) также печатаются растром — без ^BX."""
     from types import SimpleNamespace

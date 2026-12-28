@@ -24,7 +24,10 @@ import httpx
 
 from config import CONFIG_BASE_DIR as BASE_DIR
 from services.zpl_pil_renderer import render_zpl_to_png
-from services.datamatrix_renderer import replace_datamatrix_with_graphics
+from services.datamatrix_renderer import (
+    UIP_DM_MARKER,
+    replace_datamatrix_with_graphics,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +160,7 @@ def _render_preview_png_cached(zpl: str, dpmm: int = 8) -> tuple[bytes, str]:
     for engine, fn in (
         ("labelary", lambda: render_via_labelary(zpl_external, dpmm)),
         ("zplr", lambda: render_via_zplr(zpl_external, dpmm)),
-        ("pil", lambda: render_zpl_to_png(zpl)),
+        ("pil", lambda: render_zpl_to_png(zpl.replace(UIP_DM_MARKER, ''))),
     ):
         try:
             data = fn()

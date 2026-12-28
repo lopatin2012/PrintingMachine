@@ -31,6 +31,11 @@ DEFAULT_MODULE_PX = 6
 # GS1/ISO 16022 рекомендуют тихую зону не менее 1 модуля; 2 — надёжнее.
 DEFAULT_QUIET_ZONE = 2
 
+# Служебный маркер поля {UIP} в промежуточном ZPL (печать/превью): говорит
+# рендереру, что для этого DataMatrix внутренние GS остаются данными, а FNC1
+# ставится только один раз в начале. В готовый ZPL/на принтер не попадает.
+UIP_DM_MARKER = '\x02UIP_GS\x03'
+
 # Порог бинаризации (libdmtx возвращает чёрно-белое изображение).
 _BINARIZE_THRESHOLD = 128
 
@@ -419,13 +424,16 @@ def datamatrix_to_zpl_gfa(
     module_dots: int = DEFAULT_MODULE_PX,
     quiet_zone: int = 0,
     orient: str = 'N',
+    internal_fnc1: bool = True,
 ) -> Tuple[str, int, int]:
     """Сгенерировать ZPL-команду ``^FO...^GFA,...`` для DataMatrix.
 
     Возвращает (строка ZPL, ширина в точках, высота в точках). Тихая зона по
     умолчанию нулевая, чтобы размер и позиция совпадали с ``^BX``.
     """
-    matrix = _rotate_matrix(encode_datamatrix(data), orient)
+    matrix = _rotate_matrix(
+        encode_datamatrix(data, internal_fnc1=internal_fnc1), orient,
+    )
     return datamatrix_matrix_to_zpl_gfa(
         matrix,
         origin_x=origin_x,
@@ -617,16 +625,21 @@ def replace_datamatrix_with_graphics(zpl: str) -> Tuple[str, int]:
         data = match.group('data') or ''
         if match.group('fh'):
             data = _decode_hex_field(data)
+        internal_fnc1 = True
+        if data.startswith(UIP_DM_MARKER):
+            data = data[len(UIP_DM_MARKER):]
+            internal_fnc1 = False
         if not data:
-            return match.group(0)
+            return match.group(0).replace(UIP_DM_MARKER, '')
         try:
             gfa, _, _ = datamatrix_to_zpl_gfa(
                 data, origin_x=x, origin_y=y,
                 module_dots=module, quiet_zone=0, orient=orient,
+                internal_fnc1=internal_fnc1,
             )
         except DataMatrixEncodeError as e:
             logger.warning('DataMatrix (^BX) не отрисован локально: %s', e)
-            return match.group(0)
+            return match.group(0).replace(UIP_DM_MARKER, '')
         replaced += 1
         return gfa
 

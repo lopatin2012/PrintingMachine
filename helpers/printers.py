@@ -8,6 +8,7 @@ import logging
 import re
 
 from helper import CYRILLIC_CHARS
+from services.datamatrix_renderer import UIP_DM_MARKER
 
 logger = logging.getLogger(__name__)
 
@@ -383,7 +384,8 @@ def substitute_placeholders(
     gtin_unit: str = '',
     article: str = '',
     uip_include_batch: bool = True,
-    datamatrix: str = ''
+    datamatrix: str = '',
+    mark_uip: bool = False,
 ) -> str:
     """
     Единая функция подстановки плейсхолдеров — используется и при рендере
@@ -495,14 +497,15 @@ def substitute_placeholders(
     # ── UIP: DataMatrix на всю упаковку ──────────────────────────────────────
     # GS1-строка: (01) GTIN групповой упаковки, (11) дата ГГММДД,
     # (10) артикул + 7 нулей, (21) номер коробки, (90) GTIN единицы.
-    # Поля (10)/(21) переменной длины — после них GS (FNC1). Это содержимое
-    # поля ^BX, которое затем растрируется в ^GF (services/datamatrix_renderer.py).
-    zpl_code = zpl_code.replace(
-        '{UIP}',
-        build_uip_datamatrix(
-            gtin or '', gtin_unit or '', article or '', gs1_marking, box_str,
-        ),
+    # Поля (10)/(21) переменной длины — после них GS. Для превью/печати
+    # помечаем поле маркером: рендерер поставит FNC1 только в начале, а GS
+    # внутри оставит данными (см. replace_datamatrix_with_graphics).
+    uip_value = build_uip_datamatrix(
+        gtin or '', gtin_unit or '', article or '', gs1_marking, box_str,
     )
+    if mark_uip:
+        uip_value = UIP_DM_MARKER + uip_value
+    zpl_code = zpl_code.replace('{UIP}', uip_value)
 
     # ── Человекочитаемые даты ДД.ММ.ГГ ──────────────────────────────────────
     marking_fmt = marking_date.strftime('%d.%m.%y')
