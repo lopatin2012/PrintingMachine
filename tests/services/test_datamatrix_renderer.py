@@ -64,6 +64,28 @@ def test_gs1_fnc1_is_applied():
     assert data == CODE.replace('\x1d', '')
 
 
+def test_file_mode_has_only_leading_fnc1_and_keeps_gs_data():
+    """Печать из файла: только ведущий FNC1, внутренний GS — данные."""
+    img = render_datamatrix_image(CODE, module_px=6, quiet_zone=4, internal_fnc1=False)
+    decoded = dmtx_decode(img)
+    assert decoded
+    assert decoded[0].data.decode('latin-1') == CODE
+    assert encode_datamatrix(CODE, internal_fnc1=False) != encode_datamatrix(CODE)
+
+
+def test_gs1_leading_fnc1_is_written_exactly_once():
+    """Ведущий FNC1 нормализуется: GS/escape в начале не дублирует его."""
+    expected = encode_datamatrix(CODE)
+    assert is_gs1_data('\x1d' + CODE)
+    for prefix in ('\x1d', '\x1d\x1d', '\\1', '_1', '\\1\x1d', '_1\x1d\\1'):
+        assert encode_datamatrix(prefix + CODE) == expected, prefix
+
+
+def test_gs1_only_separators_raises():
+    with pytest.raises(DataMatrixEncodeError):
+        encode_datamatrix('\x1d')
+
+
 def test_non_gs1_is_not_detected():
     """32-значный УИП из {uip_*} (начинается с GTIN, без AI 01) — не GS1."""
     assert not is_gs1_data('0460175102866226100101AB120000000000000')
