@@ -180,6 +180,7 @@ def build_box_zpl(task: PrintTask, index: int, prepared_code: str) -> str:
             task.datamatrix_codes[index]
             if index < len(task.datamatrix_codes) else ''
         ),
+        mark_uip=True,
     )
     # DataMatrix печатаем растром (^GF) нашим рендерером, а не отдаём ^BX на
     # кодирование принтеру: у Zebra редкие поля кодируются пустыми
