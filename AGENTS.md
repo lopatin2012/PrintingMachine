@@ -75,8 +75,8 @@ Single-package FastAPI app — no monorepo, no separate packages.
 - **DB:** SQLAlchemy 2.x async (`AsyncSession`, `async_sessionmaker`), all DB access via `get_db()` dependency
 - **Naming:** Russian variable names in UI/logic, English in DB schemas; files use English names
 - **Templates:** Jinja2 with custom date filters in `templates_config.py`
-- **No linting/formatting/type-checking tools** are configured — no ruff, mypy, flake8, or black
-- **No CI/CD** — no GitHub Actions, no Docker setup
+- **Linting:** `ruff` is configured minimally (`.ruff.toml`: only `E9,F63,F7,F82` — syntax/undefined names); no formatter, mypy, flake8, or black. Install dev deps with `pip install -r requirements-dev.txt`, then `ruff check .`. Don't enable broader rule sets without a separate cleanup.
+- **CI:** `.github/workflows/ci.yml` (GitHub Actions) runs ruff + pytest against a clean Postgres 16 service, then verifies migrations: `python migrate.py` on an empty DB must end at `alembic current` `(head)`, and the latest migration must survive `alembic downgrade -1` + `alembic upgrade head`. Raw `alembic upgrade head` from an empty DB does NOT work (early revisions assume pre-existing tables such as `workshop_users`); CI deliberately uses `migrate.py`. No Docker setup for the app itself.
 
 ## Gotchas
 
