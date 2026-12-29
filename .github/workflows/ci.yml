@@ -58,7 +58,7 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
-      - name: Unit tests
+      - name: Tests (unit + integration smoke)
         run: python -m pytest -q
 
       # Важно: историческая цепочка alembic с пустой БД не проходит
