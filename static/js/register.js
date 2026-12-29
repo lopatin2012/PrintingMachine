@@ -1,5 +1,5 @@
 // Валидация данных.
-document.getElementById('registerForm').addEventListener('submit', function() {
+document.getElementById('registerForm').addEventListener('submit', function(e) {
     const password = document.getElementById('password').value;
     const confirmPassword = document.getElementById('confirm_password').value;
     const submitBtn = document.getElementById('submitBtn');

@@ -289,10 +289,12 @@ DataMatrix на групповой упаковке. Пишется прямо �
 
 **Важно:** сервис выдаёт **новые коды на каждый запрос**. Поэтому `.txt`/`.pdf`
 и печать не запрашивают их дважды: `GET /api/printing/codes/txt` сохраняет
-выданные коды в памяти процесса и возвращает `X-Codes-Token`; страница печати
-передаёт его как `codes_token`, а `POST /printing/start` забирает коды по
-токену (однократно, TTL 30 мин). Коды также сохраняются в `task_payload` для
-восстановления после рестарта.
+выданные коды в БД (`issued_print_codes`) и возвращает `X-Codes-Token`; страница
+печати передаёт его как `codes_token`, а `POST /printing/start` забирает коды по
+токену (однократно, TTL 30 мин). Выдача переживает рестарт сервиса;
+неиспользованные записи старше 15 дней очищаются автоматически (при старте и
+при новой выдаче). Коды также сохраняются в `task_payload` для восстановления
+после рестарта.
 
 **Устаревшее:** `fetch_datamatrix_codes()` (`POST` на `DATAMATRIX_SERVICE_URL`)
 остался в коде, но живой путь печати его не вызывает; соответствующие
@@ -540,6 +542,21 @@ python -m pytest -q                   # unit-тесты; интеграцион�
 python -m pytest tests/services/test_datamatrix_renderer.py -v
 ruff check .
 ruff format --check .
+npm test                              # фронтенд-тесты (Node встроенный node:test, без npm-зависимостей)
+```
+
+### Контрактные тесты внешних сервисов (опционально)
+
+Проверяют реальные сервисы кодов DataMatrix и маркировки (УИП); в CI и по
+умолчанию пропускаются, т.к. обращаются к внешним сервисам и расходуют коды:
+
+```bash
+RUN_CONTRACT_TESTS=1 \
+CODES_SERVICE_URL=https://... CODES_SERVICE_TOKEN=... \
+CONTRACT_CODES_UUID=<uuid продукта во внешнем сервисе> \
+UIP_SERVICE_URL=http://... UIP_SERVICE_TOKEN=... \
+CONTRACT_UIP_NUMBER=<32-значный УИП> \
+python -m pytest tests/integration/test_external_contracts.py -v
 ```
 
 * `tests/integration/` создаёт временные БД, поднимает фейковые TCP-принтеры
@@ -548,9 +565,13 @@ ruff format --check .
   HTTP-сценарии кодов TXT/`codes_token`, ошибки сервиса кодов, статус/блокировку
   УИП и ожидание снятия паузы принтера. Если PostgreSQL недоступен — тесты
   пропускаются (skip), в CI работают против сервиса Postgres.
+* Фронтенд-тесты (`tests/js/`, `npm test`) используют встроенный `node:test` и
+  лёгкий DOM-стаб без внешних npm-зависимостей; покрывают модалки/валидацию
+  форм, страницу печати DataMatrix из файла, логику редактора шаблонов и
+  предпросмотра.
 * CI (`.github/workflows/ci.yml`, GitHub Actions): `ruff check`,
-  `ruff format --check`, pytest против PostgreSQL 16, затем проверка миграций на
-  чистой БД:
+  `ruff format --check`, pytest против PostgreSQL 16, `node --test` для
+  фронтенда, затем проверка миграций на чистой БД:
   `alembic upgrade head` с пустой БД (вся историческая цепочка),
   `migrate.py` на сброшенной пустой БД (создаёт схему через `init_db()` и ставит
   `stamp head`), плюс `alembic downgrade -1` и `alembic upgrade head` для

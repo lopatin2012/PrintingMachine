@@ -115,7 +115,10 @@ def detect_schema_revision(cur) -> str:
     if 'printers' not in tables:
         return 'bfd9a6d5bfd3'
 
-    # head: сохранённые параметры PrintTask для восстановления очереди.
+    # head: выданные коды DataMatrix (.txt → печать) хранятся в БД.
+    if 'issued_print_codes' in tables:
+        return 'a8b9c0d1e2f3'
+    # сохранённые параметры PrintTask для восстановления очереди.
     if has_column(cur, 'print_jobs', 'task_payload'):
         return 'f1a2b3c4d5e6'
     # печать DataMatrix из файла: product_id/template_id nullable + source_file.

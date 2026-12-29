@@ -4,7 +4,8 @@
   "description": "Опциональный локальный фолбэк рендера превью этикеток через zplr (см. zplr_preview_server.mjs).",
   "type": "module",
   "scripts": {
-    "preview": "node zplr_preview_server.mjs"
+    "preview": "node zplr_preview_server.mjs",
+    "test": "node --test tests/js/static_scripts.test.mjs tests/js/templates_logic.test.mjs"
   },
   "dependencies": {
     "zplr": "^0.3.0",

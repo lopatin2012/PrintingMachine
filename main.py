@@ -20,7 +20,7 @@ from auth_utils import verify_password
 from config import ALLOWED_ORIGINS, IS_DEBUG, SERVICE_HOST, SERVICE_PORT
 
 # База данных.
-from database import engine, get_db, init_db
+from database import AsyncSessionLocal, engine, get_db, init_db
 from helper import BASE_DIR
 
 # Роутеры.
@@ -40,6 +40,7 @@ from routers import (
 from security import get_current_user_optional
 
 # Асинхронные сервисы/очереди.
+from services.issued_codes import cleanup_old_codes
 from services.print_queue import PrinterQueue
 
 # Шаблоны.
@@ -115,6 +116,16 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f'Ошибка при инициализации базы данных: {e}')
         raise
+
+    # Чистим старые (более 15 дней) выдачи кодов DataMatrix.
+    try:
+        async with AsyncSessionLocal() as session:
+            removed_codes = await cleanup_old_codes(session)
+            await session.commit()
+        if removed_codes:
+            logger.info('Удалено старых выдач кодов DataMatrix: %d', removed_codes)
+    except Exception as e:
+        logger.warning('Не удалось очистить старые выдачи кодов DataMatrix: %s', e)
 
     # Поднимаем задания, прерванные предыдущим перезапуском сервиса
     # (pending/processing с сохранённым task_payload).

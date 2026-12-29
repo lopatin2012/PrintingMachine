@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from helpers.printer_drivers import get_printer_driver, printer_types
 
@@ -36,8 +36,7 @@ class WorkshopInDBBase(WorkshopBase):
     created_at: datetime = Field(..., description='Дата добавления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class WorkshopResponse(WorkshopInDBBase):
@@ -76,8 +75,7 @@ class LineInDBBase(LineBase):
     created_at: datetime = Field(..., description='Дата добавления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LineResponse(LineInDBBase):
@@ -169,8 +167,7 @@ class PrinterInDBBase(PrinterBase):
     created_at: datetime = Field(..., description='Дата добавления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PrinterResponse(PrinterInDBBase):
@@ -213,8 +210,7 @@ class RoleInDBBase(RoleBase):
     created_at: datetime = Field(..., description='Дата добавления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RoleResponse(RoleInDBBase):
@@ -260,18 +256,16 @@ class UserInDBBase(UserBase):
     role_id: UUID = Field(..., description='Роль')
     password: str = Field(..., description='Хэш пароля')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserResponse(UserInDBBase):
     """Ответ по пользователю"""
 
     role: Optional[RoleResponse] = Field(None, description='Роль')
+    password: str = Field(..., exclude=True, description='Хэш пароля')
 
-    class Config:
-        from_attributes = True
-        exclude = {'password'}
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ---------- Продукт ----------
@@ -318,8 +312,7 @@ class ProductInDBBase(ProductBase):
     created_at: datetime = Field(..., description='Дата добавления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ProductResponse(ProductInDBBase):
@@ -404,8 +397,7 @@ class CodeTemplateInDBBase(CodeTemplateBase):
     created_at: datetime = Field(..., description='Дата добавления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CodeTemplateResponse(CodeTemplateInDBBase):
@@ -456,8 +448,7 @@ class WorkshopUserInDBBase(WorkshopUserBase):
     created_at: datetime = Field(..., description='Дата обновления')
     edited_at: datetime = Field(..., description='Дата редактирования')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class WorkshopUserResponse(WorkshopUserInDBBase):
@@ -521,8 +512,7 @@ class PrintJobInDBBase(PrintJobBase):
     updated_at: datetime = Field(..., description='Дата обновления')
     completed_at: Optional[datetime] = Field(None, description='Дата завершения')
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PrintJobResponse(PrintJobInDBBase):
