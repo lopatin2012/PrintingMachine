@@ -2,8 +2,6 @@
 
 import asyncio
 import logging
-import secrets
-import time
 from datetime import date, timedelta
 from typing import Optional
 from urllib.parse import quote
@@ -38,6 +36,7 @@ from services.datamatrix_service import (
     DatamatrixServiceError,
     fetch_datamatrix_codes_by_uuid,
 )
+from services.issued_codes import store_codes_for_print, take_codes_for_print
 from services.print_queue import PrintTask
 from services.print_task_payload import serialize_task_payload
 from services.uip_service import (
@@ -85,77 +84,9 @@ def ensure_codes_amount(
     raise HTTPException(status_code=400, detail=message)
 
 
-# ─── Коды DataMatrix: одна выдача и на .txt, и на печать ─────────────────────
-# Сервис кодов выдаёт НОВЫЕ коды на каждый запрос. Пока .txt и печать
-# запрашивали коды отдельно, на этикетках оказывались коды, которых нет
-# в скачанном файле. Поэтому коды, полученные при выгрузке .txt, запоминаем
-# и при запуске печати берём ровно их (однократно, по токену).
-# Кэш живёт в памяти процесса: сервис запускается одним процессом uvicorn
-# (run.bat), поэтому этого достаточно.
-_CODES_CACHE: dict[str, dict] = {}
-CODES_TOKEN_TTL = 30 * 60  # секунд, сколько ждём нажатия «Напечатать»
-
-
-def _prune_codes_cache() -> None:
-    """Удалить из кэша просроченные выдачи кодов."""
-    now = time.monotonic()
-    for token in [t for t, e in _CODES_CACHE.items() if e['expires_at'] <= now]:
-        _CODES_CACHE.pop(token, None)
-
-
-def store_codes_for_print(
-    codes,
-    *,
-    user_id,
-    product_id,
-    template_id,
-    first_box,
-) -> str:
-    """Запомнить коды, выданные сервисом для .txt; вернуть токен выдачи."""
-    _prune_codes_cache()
-    token = secrets.token_urlsafe(16)
-    _CODES_CACHE[token] = {
-        'codes': list(codes),
-        'user_id': str(user_id),
-        'product_id': str(product_id),
-        'template_id': str(template_id),
-        'first_box': int(first_box),
-        'expires_at': time.monotonic() + CODES_TOKEN_TTL,
-    }
-    return token
-
-
-def take_codes_for_print(
-    token,
-    *,
-    user_id,
-    product_id,
-    template_id,
-    first_box,
-    amount,
-) -> Optional[list]:
-    """Взять коды из выдачи .txt (однократно), если они подходят к печати.
-
-    ``None`` — если токена нет, он истёк или параметры печати не совпадают
-    (другой продукт/шаблон/первая коробка/количество): тогда коды
-    запрашиваются у сервиса заново, как раньше.
-    """
-    if not token:
-        return None
-    _prune_codes_cache()
-    entry = _CODES_CACHE.get(token)
-    if not entry:
-        return None
-    if (
-        entry['user_id'] != str(user_id)
-        or entry['product_id'] != str(product_id)
-        or entry['template_id'] != str(template_id)
-        or entry['first_box'] != int(first_box)
-        or len(entry['codes']) != int(amount)
-    ):
-        return None
-    _CODES_CACHE.pop(token, None)
-    return entry['codes']
+# Коды DataMatrix: одна выдача и на .txt, и на печать.
+# Хранятся в БД (issued_print_codes, services/issued_codes.py), переживают
+# рестарт сервиса; запись однократная по токену, старые чистятся через 15 дней.
 
 
 # ─── ЭНДПОИНТЫ ───────────────────────────────────────────────────────────────
@@ -353,7 +284,8 @@ async def start_printing(
                 url=f'/printing?error={quote(msg)}',
                 status_code=status.HTTP_303_SEE_OTHER,
             )
-        datamatrix_codes = take_codes_for_print(
+        datamatrix_codes = await take_codes_for_print(
+            db,
             codes_token,
             user_id=current_user.id,
             product_id=product_id,
@@ -1210,13 +1142,15 @@ async def download_codes_txt(
     # чтобы печать напечатала ровно те коды, которые попали в файл
     # (фронтенд вернёт токен в форме запуска печати).
     if template is not None and '{UIP}' not in (template.print_code or ''):
-        headers['X-Codes-Token'] = store_codes_for_print(
+        headers['X-Codes-Token'] = await store_codes_for_print(
+            db,
             codes,
             user_id=current_user.id,
             product_id=product_id,
             template_id=template.id,
             first_box=first_box,
         )
+        await db.commit()
 
     return Response(
         content=text,

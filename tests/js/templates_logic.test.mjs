@@ -1,0 +1,194 @@
+// tests/js/templates_logic.test.mjs
+// Тесты JS-логики инлайн-скриптов страниц (редактор шаблонов и печать).
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { FakeDocument, FakeElement } from './dom_stub.mjs';
+import { evalTemplateFunctions } from './helpers.mjs';
+
+test('templates.html: форматирование и конвертация дат', () => {
+    const ctx = evalTemplateFunctions('templates.html', [
+        'formatDateForInput', 'formatDateDDMMYY', 'convertToYYMMDD',
+    ]);
+    const date = new Date(2026, 11, 9);
+    assert.equal(ctx.formatDateForInput(date), '2026-12-09');
+    assert.equal(ctx.formatDateDDMMYY(date), '09.12.26');
+    assert.equal(ctx.convertToYYMMDD('2026-12-09'), '091226');
+    assert.equal(ctx.convertToYYMMDD(''), '');
+    assert.equal(ctx.convertToYYMMDD('09.12.2026'), '');
+    assert.equal(ctx.convertToYYMMDD(null), '');
+});
+
+test('templates.html: regex DataMatrix-поля и ограничение координат', () => {
+    const ctx = evalTemplateFunctions('templates.html', [
+        'dmFieldRegex', 'clampFieldCoord',
+    ]);
+    const zpl = '^XA^FO10,20^BXN,4,200^FDcode^FS^FO30,40^BXN,6,200^FDcode2^FS^XZ';
+    const matches = [...zpl.matchAll(ctx.dmFieldRegex())];
+    assert.equal(matches.length, 2);
+    assert.equal(matches[0][1], '10');
+    assert.equal(matches[0][2], '20');
+    assert.equal(matches[1][1], '30');
+    assert.equal(matches[1][2], '40');
+
+    assert.equal(ctx.clampFieldCoord(50, 0, 600, 100), 50);
+    assert.equal(ctx.clampFieldCoord(700, 0, 600, 100), 500);
+    assert.equal(Math.abs(ctx.clampFieldCoord(-10, 0, 600, 100)), 0);
+    assert.equal(ctx.clampFieldCoord(50, 20, 600, 100), 50);
+    assert.equal(ctx.clampFieldCoord(-50, 20, 600, 100), -20);
+    // Этикетка меньше поля — возвращаем минимальную координату (0 или -0).
+    assert.equal(Math.abs(ctx.clampFieldCoord(10, 0, 50, 100)), 0);
+});
+
+test('templates.html: имя файла .zpl из названия шаблона', () => {
+    const doc = new FakeDocument();
+    const input = doc.add('templateName', 'input');
+    const ctx = evalTemplateFunctions('templates.html', ['buildZplFileName'], { document: doc });
+
+    input.value = 'Этикетка <тест> 2026';
+    assert.equal(ctx.buildZplFileName(), 'Этикетка _тест_ 2026.zpl');
+
+    input.value = '  ...  ';
+    assert.equal(ctx.buildZplFileName(), 'template.zpl');
+
+    input.value = 'CON';
+    assert.equal(ctx.buildZplFileName(), '_CON.zpl');
+
+    input.value = 'a'.repeat(200);
+    assert.equal(ctx.buildZplFileName().length, 124);
+    assert.ok(ctx.buildZplFileName().endsWith('.zpl'));
+});
+
+test('print_jobs.html: detailToMessage разбирает строку, массив и объект', () => {
+    const ctx = evalTemplateFunctions('print_jobs.html', ['detailToMessage']);
+
+    assert.equal(ctx.detailToMessage('Ошибка сервиса', 'fallback'), 'Ошибка сервиса');
+    assert.equal(
+        ctx.detailToMessage([{ msg: 'Поле обязательно' }, 'Второе'], 'fallback'),
+        'Поле обязательно; Второе',
+    );
+    assert.equal(ctx.detailToMessage({ message: 'Нет кодов' }, 'fallback'), 'Нет кодов');
+    assert.equal(ctx.detailToMessage({ detail: 'Нет доступа' }, 'fallback'), 'Нет доступа');
+    assert.equal(ctx.detailToMessage({ code: 1 }, 'fallback'), '{"code":1}');
+    assert.equal(ctx.detailToMessage(null, 'fallback'), 'fallback');
+    assert.equal(ctx.detailToMessage('', ''), 'Ошибка запроса');
+});
+
+test('print_jobs.html: подписи и вид статуса УИП', () => {
+    const ctx = evalTemplateFunctions('print_jobs.html', [
+        'uipTooltipStatusKind', 'uipTooltipStatusText',
+    ]);
+
+    assert.equal(ctx.uipTooltipStatusKind({ state: 'error' }), 'error');
+    assert.equal(ctx.uipTooltipStatusKind({ state: 'not_found' }), 'error');
+    assert.equal(ctx.uipTooltipStatusKind({ state: 'ok', status: 'draft' }), 'draft');
+    assert.equal(ctx.uipTooltipStatusKind({ state: 'ok', status: 'registered' }), 'success');
+    assert.equal(ctx.uipTooltipStatusKind({ state: 'ok', status: 'closed' }), 'error');
+    assert.equal(ctx.uipTooltipStatusKind({ state: 'ok', status: 'unknown' }), 'warning');
+
+    assert.equal(ctx.uipTooltipStatusText({ state: 'error', message: 'Нет связи' }), 'Нет связи');
+    assert.equal(ctx.uipTooltipStatusText({ state: 'error' }), 'Не удалось проверить статус УИП');
+    assert.equal(ctx.uipTooltipStatusText({ state: 'not_found' }), 'УИП не найден в системе');
+    assert.equal(
+        ctx.uipTooltipStatusText({ state: 'ok', status_label: 'Зарегистрирован' }),
+        'Зарегистрирован',
+    );
+});
+
+test('print_jobs.html: downloadCodesTxt сохраняет токен и скачивает файл', async () => {
+    const document = new FakeDocument();
+    const product = document.add('selectedProductId', 'input');
+    product.value = 'product-1';
+    const first = document.add('firstBox', 'input');
+    first.value = '2';
+    const last = document.add('lastBox', 'input');
+    last.value = '4';
+    const templateSelect = document.add('templateSelect', 'select');
+    templateSelect.value = 'template-1';
+    const markingDate = document.add('markingDate', 'input');
+    markingDate.value = '2026-12-29';
+    const tokenInput = document.add('codesToken', 'input');
+    const alerts = [];
+    const fetched = [];
+    const createdLinks = [];
+    const model = {
+        document,
+        alert: (msg) => alerts.push(msg),
+        currentTemplateId: null,
+        fetch: async (url) => {
+            fetched.push(String(url));
+            return {
+                ok: true,
+                status: 200,
+                blob: async () => ({ type: 'text/plain' }),
+                headers: {
+                    get(name) {
+                        if (name === 'Content-Disposition') {
+                            return 'attachment; filename="codes_product-1_3.txt"';
+                        }
+                        if (name === 'X-Codes-Token') return 'token-abc';
+                        return '';
+                    },
+                },
+            };
+        },
+        URL: { createObjectURL: () => 'blob:url', revokeObjectURL() {} },
+    };
+    const originalCreate = document.createElement.bind(document);
+    document.createElement = (tag) => {
+        const el = originalCreate(tag);
+        if (tag === 'a') createdLinks.push(el);
+        return el;
+    };
+    const ctx = evalTemplateFunctions(
+        'print_jobs.html', ['detailToMessage', 'downloadCodesTxt'], model,
+    );
+
+    const ok = await ctx.downloadCodesTxt();
+    assert.equal(ok, true);
+    assert.equal(tokenInput.value, 'token-abc');
+    assert.equal(fetched.length, 1);
+    assert.match(fetched[0], /^\/api\/printing\/codes\/txt\?/);
+    const params = new URL(fetched[0], 'http://localhost').searchParams;
+    assert.equal(params.get('product_id'), 'product-1');
+    assert.equal(params.get('amount'), '3');
+    assert.equal(params.get('template_id'), 'template-1');
+    assert.equal(params.get('first_box'), '2');
+    assert.equal(params.get('marking_date'), '2026-12-29');
+    assert.equal(createdLinks.length, 1);
+    assert.equal(createdLinks[0].download, 'codes_product-1_3.txt');
+    assert.equal(createdLinks[0].clicked, 1);
+});
+
+test('print_jobs.html: downloadCodesTxt возвращает false и показывает ошибку', async () => {
+    const document = new FakeDocument();
+    document.add('selectedProductId', 'input').value = 'product-1';
+    document.add('firstBox', 'input').value = '1';
+    document.add('lastBox', 'input').value = '2';
+    document.add('templateSelect', 'select');
+    document.add('markingDate', 'input');
+    document.add('codesToken', 'input');
+    const alerts = [];
+    const ctx = evalTemplateFunctions(
+        'print_jobs.html',
+        ['detailToMessage', 'downloadCodesTxt'],
+        {
+            document,
+            alert: (msg) => alerts.push(msg),
+            currentTemplateId: null,
+            fetch: async () => ({
+                ok: false,
+                status: 422,
+                json: async () => ({ detail: [{ msg: 'Поле amount обязательно' }] }),
+            }),
+            URL: { createObjectURL: () => 'blob:url', revokeObjectURL() {} },
+        },
+    );
+
+    const ok = await ctx.downloadCodesTxt();
+    assert.equal(ok, false);
+    assert.equal(alerts.length, 1);
+    assert.ok(alerts[0].includes('Поле amount обязательно'));
+    assert.equal(document.getElementById('codesToken').value, '');
+});

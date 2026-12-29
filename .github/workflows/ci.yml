@@ -77,6 +77,9 @@ jobs:
       - name: Tests (unit + integration smoke)
         run: python -m pytest -q
 
+      - name: Frontend tests (node:test)
+        run: node --test tests/js/static_scripts.test.mjs tests/js/templates_logic.test.mjs
+
       # Историческая цепочка ревизий должна проходить с пустой БД целиком.
       - name: Migrations on clean database (alembic upgrade head)
         run: |

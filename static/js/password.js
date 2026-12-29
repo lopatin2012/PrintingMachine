@@ -1,7 +1,7 @@
 // Отображение и сокрытие пароля.
-function togglePassword(inputId) {
+function togglePassword(inputId, event) {
     const input = document.getElementById(inputId);
-    const button = event.currentTarget;
+    const button = (event || window.event).currentTarget;
 
     if (input.type == 'password') {
         input.type = 'text';

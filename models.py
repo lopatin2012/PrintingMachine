@@ -323,3 +323,34 @@ class PrintJob(Base):
 
     def __repr__(self):
         return f'<PrintJob(id={self.id}, user={self.user_id}, product={self.product_id}, status={self.status})>'
+
+
+class IssuedPrintCode(Base):
+    """Выданные коды DataMatrix: одна выдача .txt → печать (токен)."""
+
+    __tablename__ = 'issued_print_codes'
+    __table_args__ = (
+        Index('ix_issued_print_codes_created_at', 'created_at'),
+        {'comment': 'Выданные коды DataMatrix (.txt → печать)'},
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    token = Column(String(128), unique=True, nullable=False, comment='Токен выдачи для формы печати')
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, comment='id пользователя'
+    )
+    product_id = Column(
+        UUID(as_uuid=True), ForeignKey('products.id', ondelete='CASCADE'), nullable=False, comment='id продукта'
+    )
+    template_id = Column(
+        UUID(as_uuid=True), ForeignKey('code_templates.id', ondelete='CASCADE'), nullable=False, comment='id шаблона'
+    )
+    first_box = Column(Integer, nullable=False, comment='Номер первой коробки выдачи')
+    amount = Column(Integer, nullable=False, comment='Количество выданных кодов')
+    codes = Column(Text, nullable=False, comment='JSON-список выданных кодов DataMatrix')
+    created_at = Column(
+        MoscowDateTime(),
+        server_default=func.now(),
+        nullable=False,
+        comment='Дата выдачи',
+    )
