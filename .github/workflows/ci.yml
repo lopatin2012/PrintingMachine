@@ -31,7 +31,7 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: printing_machine_test
-      DEBUG: "False"
+      DEBUG: "True"
       SECRET_KEY: ci-test-secret
       ADMIN_LOGIN: admin
       ADMIN_PASSWORD: admin
