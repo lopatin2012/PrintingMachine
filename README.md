@@ -43,6 +43,14 @@
 * роли Admin / Editor / User, защита административных разделов;
 * CORS через `ALLOWED_ORIGINS`, HTTPS-редирект вне режима DEBUG.
 
+**Интерфейс**
+
+* адаптивная оболочка (`templates/base.html`): боковое меню с контрастными группами разделов (Печать / Справочники / Производство / Доступ), компактная шапка с логотипом, описанием страницы и пользователем; на узких экранах меню выдвижное;
+* единый компактный стиль всех страниц: уменьшенные отступы, компактные карточки, фильтры, таблицы, формы и модальные окна; кнопки действий в таблицах — иконки с `title`/`aria-label`;
+* рабочий стол (`/`) с быстрыми действиями и сгруппированными административными разделами;
+* страница печати этикеток (`/printing`): компактные карточки продуктов (выбор кликом по карточке), модалка параметров с выбором шаблона и принтера, автоматическим сроком годности и предпросмотром этикетки;
+* плавные переходы между страницами: анимация появления/ухода контента, верхняя полоса прогресса и оверлей загрузки; при `prefers-reduced-motion` анимации отключаются.
+
 ---
 
 ## Технологический стек
@@ -98,11 +106,11 @@ PrintingMachine/
 │   ├── printers.py          # Плейсхолдеры, статусы, TCP-отправка
 │   ├── responses.py         # AJAX / redirect ответы
 │   └── pagination.py        # Константы пагинации
-├── templates/               # Jinja2-шаблоны страниц
+├── templates/               # Jinja2-шаблоны страниц (base.html — оболочка, меню, переходы)
 ├── static/                  # CSS/JS, документация по ZPL/TSC (static/documents)
 ├── docs/                    # Подробные заметки по подсистемам (preview, datamatrix, queue, config)
-├── tests/                   # Unit-тесты + tests/integration smoke-тест
-├── .github/workflows/ci.yml # CI: ruff, pytest, миграции на чистой БД
+├── tests/                   # pytest (unit + integration) и tests/js (node:test)
+├── .github/workflows/ci.yml # CI: ruff, pytest, node --test, миграции на чистой БД
 ├── requirements.txt / requirements-dev.txt
 └── package.json             # Опциональные Node-пакеты для zplr-превью
 ```
@@ -416,7 +424,7 @@ UIP_SERVICE_URL=http://172.16.16.27
 
 **Служебные:** `GET /api/health`, `GET /api/info`, Swagger UI — `/api/docs`, ReDoc — `/api/redoc`, OpenAPI — `/api/openapi.json`.
 
-**Страницы:** `/` (главная), `/printing` (печать этикеток), `/printing/history` (история), `/workshops`, `/lines`, `/printers`, `/products`, `/templates`, `/users`, `/roles`, `/workshop-users`.
+**Страницы:** `/` (главная), `/printing` (печать этикеток), `/printing/history` (история), `/datamatrix-print` (DataMatrix из файла), `/workshops`, `/lines`, `/printers`, `/printers/control` (контроль принтеров), `/products`, `/templates`, `/users`, `/roles`, `/workshop-users`.
 
 **API печати:** `POST /printing/start`, `POST /api/printing/jobs/{job_id}/stop`, `GET /api/printing/jobs/user`, `GET /api/printing/jobs/active`, `GET /api/printing/template/{product_id}`, `GET /api/printing/printers`, `GET /api/printing/templates`, `GET /api/printing/uip-status`, `GET /api/printing/codes/txt`, `GET /api/printing/codes/pdf`, `POST /api/datamatrix/parse|preview|print`.
 
@@ -568,7 +576,8 @@ python -m pytest tests/integration/test_external_contracts.py -v
 * Фронтенд-тесты (`tests/js/`, `npm test`) используют встроенный `node:test` и
   лёгкий DOM-стаб без внешних npm-зависимостей; покрывают модалки/валидацию
   форм, страницу печати DataMatrix из файла, логику редактора шаблонов и
-  предпросмотра.
+  предпросмотра, страницу печати этикеток (детали ошибок, УИП, скачивание кодов),
+  мобильное меню и индикатор перехода между страницами.
 * CI (`.github/workflows/ci.yml`, GitHub Actions): `ruff check`,
   `ruff format --check`, pytest против PostgreSQL 16, `node --test` для
   фронтенда, затем проверка миграций на чистой БД:
