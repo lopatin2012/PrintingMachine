@@ -29,6 +29,7 @@ def _render_home(user, *, path='/', default_password=False):
 
 def test_guest_home_has_no_sidebar_and_shows_login():
     html = _render_home(None)
+    assert '<h1>Производственная печать</h1>' in html
     assert 'app-sidebar' not in html
     assert 'app-shell' not in html
     assert 'href="/user_login"' in html
@@ -39,6 +40,8 @@ def test_admin_home_has_grouped_navigation_without_role_duplicates():
         _user('admin', _role(admin=True, editor=True)),
         default_password=True,
     )
+    assert '<h1>Производственная печать</h1>' in html
+    assert 'class="header-center"' in html
     assert 'app-sidebar' in html
     assert 'href="/workshops"' in html
     assert 'href="/lines"' in html
