@@ -54,8 +54,9 @@ def rasterize_datamatrix(zpl: str) -> str:
         return zpl
     return rasterized if replaced else zpl
 
-# Как часто сохранять прогресс печати (printed_count) в БД — этикеток.
-PROGRESS_COMMIT_EVERY = 25
+# Прогресс (printed_count) фиксируется в БД ПЕРЕД отправкой каждой этикетки:
+# при обрыве/рестарте недоотправленная этикетка пропускается (сдвиг вперёд),
+# а не печатается повторно — дубли кодов DataMatrix недопустимы.
 # Сколько раз подряд ждать недоступный принтер, прежде чем сдаться.
 MAX_UNREACHABLE_WAITS = 60
 # Сколько сетевых сбоев подряд при печати допускаем (переподключение), затем отказ.
@@ -455,8 +456,9 @@ class PrinterQueue:
         # Печать, устойчивая к нестабильной сети:
         #  - принтер недоступен — ждём с растущим backoff (не «убиваем» задание
         #    через пару секунд), затем продолжаем;
-        #  - обрыв при печати — создаём новое подключение и продолжаем с места
-        #    остановки (task.printed_count хранится в памяти и точен).
+        #  - обрыв при печати — создаём новое подключение и продолжаем со
+        #    следующей этикетки: прогресс коммитится ДО отправки, поэтому
+        #    оборвавшаяся этикетка пропускается и не дублируется.
         unreachable_waits = 0
         reconnect_count = 0
         partial_recoveries = 0
@@ -542,7 +544,9 @@ class PrinterQueue:
                 wait = min(2 ** reconnect_count, 30)
                 logger.warning(
                     "Сетевая ошибка при печати %s (повтор %d): %s. "
-                    "Новое подключение через %dс...",
+                    "Продолжаем со следующей этикетки (недоотправленная "
+                    "пропущена, без повтора — чтобы избежать дубля); "
+                    "новое подключение через %dс...",
                     job_id_str, reconnect_count, e, wait,
                 )
                 await asyncio.sleep(wait)
@@ -702,6 +706,16 @@ class PrinterQueue:
 
                 box_zpl = build_box_zpl(task, i, prepared_code)
                 label_bytes = box_zpl.encode('utf-8')
+
+                # Фиксируем прогресс ДО отправки: если отправка оборвётся
+                # (сеть/partial format) или сервис перезапустится, эта
+                # этикетка уже считается обработанной и не будет напечатана
+                # повторно. Приоритет — не допускать дублей кодов DataMatrix,
+                # поэтому возможен пропуск недоотправленной этикетки.
+                task.printed_count = i + 1
+                job.printed_count = task.printed_count
+                await db.commit()
+
                 send_sock = sock if (not batch_mode or persistent_batch) else batch_conn
                 await asyncio.to_thread(
                     send_zpl_safely, send_sock, label_bytes)
@@ -724,19 +738,6 @@ class PrinterQueue:
                             # работает, принтер свободен).
                             if not await self._try_printer_status(task, None):
                                 await self._wait_for_printer_status(task, None)
-
-                task.printed_count = i + 1
-                job.printed_count = task.printed_count
-
-                # Прогресс в БД: для пачечных драйверов коммитим РАЗ В ПАЧКУ
-                # (каждые batch_size этикеток) — гейт ограничивает очередь
-                # буфером, и счётчик должен обновляться в пределах пачки.
-                # Для непрерывных — пакетно каждые PROGRESS_COMMIT_EVERY.
-                if batch_mode:
-                    if (i + 1) % max(1, task.batch_size) == 0:
-                        await db.commit()
-                elif (i + 1) % PROGRESS_COMMIT_EVERY == 0:
-                    await db.commit()
 
                 if not batch_mode:
                     await asyncio.sleep(0.1)
