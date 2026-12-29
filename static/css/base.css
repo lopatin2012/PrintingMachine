@@ -3089,6 +3089,7 @@ header .header-content {
 }
 
 .print-form-card .template-preview-section {
+    flex: 1 1 auto;
     height: auto;
     padding: 10px 12px;
     border-radius: 10px;
@@ -3118,9 +3119,9 @@ header .header-content {
 }
 
 .print-form-card .preview-container {
-    flex: 0 1 auto;
-    height: clamp(190px, 28vh, 280px);
-    min-height: 0;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 200px;
     border-radius: 10px;
 }
 
@@ -3162,7 +3163,7 @@ header .header-content {
     }
 
     .print-form-card .preview-container {
-        height: 220px;
+        min-height: 220px;
     }
 }
 
