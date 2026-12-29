@@ -2908,3 +2908,278 @@ header .header-content {
     font-weight: 700;
     line-height: 1;
 }
+
+/* ============================================
+   КОМПАКТНАЯ МОДАЛКА «ПАРАМЕТРЫ ПЕЧАТИ»
+   ============================================ */
+.print-form-container {
+    padding: 10px;
+}
+
+.print-form-card {
+    max-width: 1080px;
+    max-height: 94vh;
+}
+
+.print-form-card .form-header {
+    padding: 6px 12px;
+}
+
+.print-form-card .form-header h2 {
+    font-size: 19px;
+    gap: 8px;
+}
+
+.print-form-card .close-form-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 19px;
+}
+
+.print-form-card .print-form-grid {
+    gap: 14px;
+    padding: 12px 14px;
+}
+
+.print-form-card .form-column,
+.print-form-card .preview-column {
+    gap: 10px;
+}
+
+.print-form-card #printForm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.print-form-card .form-row {
+    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.print-form-card .compact-boxes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
+    gap: 8px;
+}
+
+.print-form-card .form-group {
+    gap: 3px;
+}
+
+.print-form-card .form-label,
+.print-form-card .form-group label {
+    font-size: 12px;
+    line-height: 1.2;
+}
+
+.print-form-card .form-input,
+.print-form-card .form-group input,
+.print-form-card .form-group select {
+    min-height: 32px;
+    height: 32px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 13px;
+}
+
+.print-form-card .form-hint {
+    font-size: 10px;
+    line-height: 1.15;
+}
+
+.print-form-card .padding-top-10 {
+    padding-top: 0;
+}
+
+.print-form-card .box-count {
+    padding-bottom: 0;
+}
+
+.print-form-card .box-count-display {
+    min-height: 22px;
+    font-size: 22px;
+    line-height: 1;
+}
+
+.print-form-card .expiration-display {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    font-size: 14px;
+    line-height: 1.2;
+}
+
+.print-form-card .expiration-display small {
+    display: inline;
+    margin-top: 0;
+    font-size: 10px;
+}
+
+.print-form-card .printer-select-wrapper {
+    gap: 2px;
+}
+
+.print-form-card .printer-select-meta {
+    min-height: 0;
+    font-size: 11px;
+}
+
+.print-form-card .printer-info-section {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 8px;
+}
+
+.print-form-card .printer-info-card,
+.print-form-card .template-info-card {
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+}
+
+.print-form-card .printer-info-icon,
+.print-form-card .template-info-icon {
+    font-size: 22px;
+}
+
+.print-form-card .printer-info-title,
+.print-form-card .template-info-title {
+    margin-bottom: 1px;
+    font-size: 11px;
+}
+
+.print-form-card .printer-info-name,
+.print-form-card .template-info-name {
+    font-size: 13px;
+    line-height: 1.2;
+    -webkit-line-clamp: 1;
+}
+
+.print-form-card .printer-info-ip,
+.print-form-card .template-info-type {
+    font-size: 11px;
+}
+
+.print-form-card .form-actions {
+    margin-top: 0;
+    padding-top: 8px;
+    gap: 8px;
+}
+
+.print-form-card .form-actions button {
+    min-width: 110px;
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 13px;
+}
+
+.print-form-card .form-actions .btn-submit,
+.print-form-card .form-actions .btn-print {
+    width: auto;
+    min-width: 140px;
+}
+
+.print-form-card .btn-print {
+    gap: 6px;
+    padding: 6px 16px;
+    font-size: 14px;
+}
+
+.print-form-card .template-preview-section {
+    height: auto;
+    padding: 10px 12px;
+    border-radius: 10px;
+}
+
+.print-form-card .preview-title {
+    margin-bottom: 8px;
+    font-size: 15px;
+    gap: 8px;
+}
+
+.print-form-card .preview-actions {
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.print-form-card .btn-refresh-preview {
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
+.print-form-card .preview-source-badge {
+    padding: 3px 8px;
+    font-size: 11px;
+}
+
+.print-form-card .preview-container {
+    flex: 0 1 auto;
+    height: clamp(190px, 28vh, 280px);
+    min-height: 0;
+    border-radius: 10px;
+}
+
+.print-form-card .preview-placeholder {
+    padding: 12px;
+    font-size: 12px;
+}
+
+.print-form-card .preview-placeholder .preview-spinner {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 10px;
+}
+
+.print-form-card .preview-controls {
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.print-form-card .preview-controls .btn-secondary,
+.print-form-card .preview-controls .btn-submit {
+    width: auto;
+    min-width: 0;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+    .print-form-card .print-form-grid {
+        gap: 12px;
+    }
+}
+
+@media (max-width: 768px) {
+    .print-form-card .print-form-grid {
+        padding: 12px;
+        gap: 12px;
+    }
+
+    .print-form-card .preview-container {
+        height: 220px;
+    }
+}
+
+@media (max-width: 480px) {
+    .print-form-card .compact-boxes {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .print-form-card .box-count {
+        grid-column: span 2;
+    }
+
+    .print-form-card .form-actions {
+        flex-direction: row;
+    }
+
+    .print-form-card .form-actions button {
+        flex: 1;
+    }
+}
