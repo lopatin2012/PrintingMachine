@@ -192,6 +192,49 @@ test('base.html: мобильное меню открывается и закр�
     assert.equal(shell.classList.contains('sidebar-open'), false);
 });
 
+test('base.html: плавный переход показывает индикатор загрузки по внутренней ссылке', async () => {
+    const template = readTemplate('base.html');
+    const script = template.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const document = new FakeDocument();
+    document.add('appShell');
+    document.add('appSidebar');
+    const toggle = document.add('sidebarToggle', 'button');
+    toggle.setAttribute('aria-expanded', 'false');
+    document.add('sidebarClose');
+    document.add('sidebarBackdrop');
+    const bar = document.add('pageLoaderBar');
+
+    const link = new FakeElement('a');
+    link.setAttribute('href', '/products');
+    link.href = 'http://localhost/products';
+    link.target = '';
+    link.closest = () => link;
+
+    const windowListeners = {};
+    const window = {
+        location: { href: 'http://localhost/', origin: 'http://localhost', pathname: '/', search: '' },
+        addEventListener(type, fn) {
+            (windowListeners[type] || (windowListeners[type] = [])).push(fn);
+        },
+    };
+    vm.runInNewContext(script, { document, window, URL });
+
+    await document.fire('click', {
+        target: link,
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+    });
+    assert.equal(document.body.classList.contains('page-leaving'), true);
+    assert.equal(bar.classList.contains('is-loading'), true);
+
+    for (const fn of windowListeners.pageshow || []) fn();
+    assert.equal(document.body.classList.contains('page-leaving'), false);
+    assert.equal(bar.classList.contains('is-loading'), false);
+});
+
 test('print_jobs.html: downloadCodesTxt возвращает false и показывает ошибку', async () => {
     const document = new FakeDocument();
     document.add('selectedProductId', 'input').value = 'product-1';

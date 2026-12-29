@@ -3203,3 +3203,82 @@ header .header-content {
         flex: 1;
     }
 }
+
+/* ============================================
+   ???????? ????? ??????????
+   ============================================ */
+.page-loader-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 3000;
+    width: 0;
+    height: 3px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, #5a67b5 0%, #3b8fca 50%, #5a67b5 100%);
+    box-shadow: 0 0 10px rgba(90, 103, 181, 0.55);
+    transition: width 0.25s ease, opacity 0.15s ease;
+}
+
+.page-loader-bar.is-loading {
+    opacity: 1;
+    width: 82%;
+    transition: width 4s cubic-bezier(0.1, 0.6, 0.25, 1), opacity 0.15s ease;
+}
+
+.page-loader-bar.is-done {
+    opacity: 0;
+    width: 100%;
+    transition: width 0.15s ease, opacity 0.25s ease 0.05s;
+}
+
+@keyframes pageEnter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.main-content,
+.guest-main {
+    animation: pageEnter 0.26s ease-out;
+}
+
+body.page-leaving .main-content,
+body.page-leaving .guest-main {
+    opacity: 0.35;
+    transform: translateY(-4px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    pointer-events: none;
+}
+
+body.page-leaving .app-sidebar {
+    opacity: 0.75;
+    transition: opacity 0.18s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .main-content,
+    .guest-main {
+        animation: none;
+    }
+
+    body.page-leaving .main-content,
+    body.page-leaving .guest-main,
+    body.page-leaving .app-sidebar {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
+
+    .page-loader-bar,
+    .page-loader-bar.is-loading,
+    .page-loader-bar.is-done {
+        transition: opacity 0.1s ease;
+    }
+}
