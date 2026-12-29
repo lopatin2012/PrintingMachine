@@ -13,15 +13,14 @@
 <div class="container">
     <header>
         <div class="header-content">
-            <div class="header-side header-left">
-                {% block back_link %}{% endblock %}
+            <div class="panel header-panel header-logo">
+                <h1>Производственная печать</h1>
             </div>
             <div class="header-center">
-                <h1>Производственная печать</h1>
-                <div class="header-page-title">{% block header_title %}{% endblock %}</div>
                 {% block subtitle %}{% endblock %}
+                <div class="header-back">{% block back_link %}{% endblock %}</div>
             </div>
-            <div class="header-side header-right auth-buttons">
+            <div class="auth-buttons header-right">
                 {% if user %}
                     {% set role_class = 'admin' if user.role and user.role.is_admin else ('editor' if user.role and user.role.is_editor else 'user') %}
                     <div class="auth-status {{ role_class }}">
