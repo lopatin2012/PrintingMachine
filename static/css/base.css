@@ -9,6 +9,11 @@ html {
   -moz-text-size-adjust: none;
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
+  /* Стабильная ширина страниц: место под вертикальный скроллбар зарезервировано
+     всегда, чтобы длинные страницы (таблицы, печать, история) не сдвигали
+     контент относительно коротких. */
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
 
 body, h1, h2, h3, h4, p,
@@ -2793,4 +2798,37 @@ header .header-content {
         justify-content: flex-start;
         flex-wrap: wrap;
     }
+}
+
+/* Единая ширина рабочей области на всех страницах */
+.container {
+    width: 100%;
+}
+
+.app-shell {
+    width: 100%;
+}
+
+.main-content {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.content-container,
+.printing-container,
+.control-container,
+.dashboard {
+    width: 100%;
+    max-width: 100%;
+}
+
+.table-container {
+    width: 100%;
+    max-width: 100%;
+}
+
+.guest-main {
+    width: 100%;
+    max-width: 100%;
 }
