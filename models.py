@@ -2,7 +2,7 @@ import uuid
 
 from sqlalchemy import (
     Column, Integer, String, Date, Text, DateTime, func, ForeignKey, Boolean,
-    UniqueConstraint, Index
+    UniqueConstraint, Index, LargeBinary
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
@@ -231,6 +231,10 @@ class PrintJob(Base):
     status = Column(String(20), nullable=False, default='pending', comment='Статус печати')
     error_message = Column(Text, nullable=True, comment='Сообщение об ошибке')
     printed_count = Column(Integer, default=0, comment='Количество напечатанных этикеток')
+    task_payload = Column(
+        LargeBinary, nullable=True,
+        comment='Сжатый JSON с параметрами PrintTask для восстановления после рестарта',
+    )
     created_at = Column(MoscowDateTime(), server_default=func.now())
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now())
     completed_at = Column(MoscowDateTime(), nullable=True, comment='Дата завершения')

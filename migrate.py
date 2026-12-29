@@ -114,7 +114,16 @@ def detect_schema_revision(cur) -> str:
     if 'printers' not in tables:
         return 'bfd9a6d5bfd3'
 
-    # head: назначение шаблона — потребительская/групповая упаковка (label_type).
+    # head: сохранённые параметры PrintTask для восстановления очереди.
+    if has_column(cur, 'print_jobs', 'task_payload'):
+        return 'f1a2b3c4d5e6'
+    # печать DataMatrix из файла: product_id/template_id nullable + source_file.
+    if has_column(cur, 'print_jobs', 'source_file'):
+        return 'e5f6a7b8c9d0'
+    # отключение позиционирования DataMatrix в превью.
+    if has_column(cur, 'code_templates', 'disable_dm_positioning'):
+        return 'd3e4f5a6b7c8'
+    # назначение шаблона — потребительская/групповая упаковка (label_type).
     if has_column(cur, 'code_templates', 'label_type'):
         return 'c2d3e4f5a6b7'
     # привязка продукта к UUID внешнего сервиса кодов (external_uuid).

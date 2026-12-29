@@ -113,6 +113,12 @@ async def lifespan(app: FastAPI):
         logger.error(f'Ошибка при инициализации базы данных: {e}')
         raise
 
+    # Поднимаем задания, прерванные предыдущим перезапуском сервиса
+    # (pending/processing с сохранённым task_payload).
+    recovered = await printer_queue.recover_pending()
+    if recovered:
+        logger.info('Восстановлено прерванных заданий печати: %d', recovered)
+
     logger.info('Сервис готов к работе!')
     yield
 
