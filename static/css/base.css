@@ -2911,3 +2911,12 @@ header .header-content {
         width: auto;
     }
 }
+
+/* Иконки на цветных кнопках делаем белыми, чтобы эмодзи (например, «➕»)
+   не сливались с фоном кнопки */
+.action-button.primary .button-icon,
+.action-button.success .button-icon,
+.action-button.info .button-icon,
+.action-button.danger .button-icon {
+    filter: grayscale(1) brightness(0) invert(1);
+}
