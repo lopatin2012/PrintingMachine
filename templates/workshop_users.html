@@ -127,17 +127,19 @@
                     <td>{{ wu.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                     {% if user and user.role and user.role.is_admin %}
                     <td class="actions-cell">
-                        <button class="table-btn edit-btn"
+                        <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                                 onclick='editWorkshopUser({{ wu.id|string|tojson|safe }}, {{ wu.user_id|string|tojson|safe }}, {{ wu.workshop_id|string|tojson|safe }}, {{ wu.line_id|string|tojson|safe if wu.line_id else "null"|tojson|safe }}, {{ wu.role_in_workshop|tojson|safe }}, {{ wu.is_active|tojson }}, {{ wu.comment|tojson|safe if wu.comment else "null"|tojson|safe }})'>
-                            ✏️ Редактировать
+                            ✏️
                         </button>
                         <button class="table-btn toggle-btn {% if wu.is_active %}warning{% else %}success{% endif %}"
+                                title="{% if wu.is_active %}Отключить{% else %}Включить{% endif %}"
+                                aria-label="{% if wu.is_active %}Отключить{% else %}Включить{% endif %}"
                                 onclick='toggleWorkshopUserStatus({{ wu.id|string|tojson|safe }}, {{ wu.user.login|tojson|safe }}, {{ wu.is_active|tojson }})'>
-                            {% if wu.is_active %}⏸️ Отключить{% else %}▶️ Включить{% endif %}
+                            {% if wu.is_active %}⏸️{% else %}▶️{% endif %}
                         </button>
-                        <button class="table-btn delete-btn"
+                        <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                                 onclick='deleteWorkshopUser({{ wu.id|string|tojson|safe }}, {{ wu.user.login|tojson|safe }}, {{ wu.workshop.name|tojson|safe }})'>
-                            🗑️ Удалить
+                            🗑️
                         </button>
                     </td>
                     {% endif %}

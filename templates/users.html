@@ -112,14 +112,16 @@
                     <td>{{ user_item.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                     {% if user and user.role and user.role.is_admin %}
                     <td class="actions-cell">
-                        <button class="table-btn edit-btn"
+                        <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                                 onclick='editUser({{ user_item.id|string|tojson|safe }}, {{ user_item.login|tojson|safe }}, {{ user_item.email|tojson|safe if user_item.email else "null"|tojson|safe }}, {{ user_item.role_id|string|tojson|safe }}, {{ user_item.is_active|tojson }})'>
-                            ✏️ Редактировать
+                            ✏️
                         </button>
                         {% if user_item.id != user.id %} {# Нельзя удалить себя #}
                         <button class="table-btn {% if user_item.is_active %}delete-btn{% else %}restore-btn{% endif %}"
+                                title="{% if user_item.is_active %}Деактивировать{% else %}Активировать{% endif %}"
+                                aria-label="{% if user_item.is_active %}Деактивировать{% else %}Активировать{% endif %}"
                                 onclick='{% if user_item.is_active %}deleteUser{% else %}restoreUser{% endif %}({{ user_item.id|string|tojson|safe }}, {{ user_item.login|tojson|safe }})'>
-                            {% if user_item.is_active %}🗑️ Деактивировать{% else %}✓ Активировать{% endif %}
+                            {% if user_item.is_active %}🗑️{% else %}✓{% endif %}
                         </button>
                         {% endif %}
                     </td>

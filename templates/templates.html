@@ -165,19 +165,21 @@
                 <td>{{ template.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                 {% if user and user.role and (user.role.is_admin or user.role.is_editor) %}
                 <td class="actions-cell">
-                    <button class="table-btn edit-btn"
+                    <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                             data-template-id="{{ template.id }}"
                             onclick='editTemplateFromRow(this, {{ template.id|string|tojson|safe }}, {{ template.name|tojson|safe }})'>
-                        ✏️ Редактировать
+                        ✏️
                     </button>
                     <button class="table-btn toggle-btn {% if template.is_active %}is-active{% else %}is-not-active{% endif %}"
+                            title="{% if template.is_active %}Отключить{% else %}Включить{% endif %}"
+                            aria-label="{% if template.is_active %}Отключить{% else %}Включить{% endif %}"
                             onclick='toggleTemplateStatus({{ template.id|string|tojson|safe }}, {{ template.name|tojson|safe }}, {{ template.is_active|tojson }})'>
-                        {% if template.is_active %}⏸️ Отключить{% else %}▶️ Включить{% endif %}
+                        {% if template.is_active %}⏸️{% else %}▶️{% endif %}
                     </button>
                     {% if user.role.is_admin %}
-                    <button class="table-btn delete-btn"
+                    <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                             onclick='deleteTemplate({{ template.id|string|tojson|safe }}, {{ template.name|tojson|safe }})'>
-                        🗑️ Удалить
+                        🗑️
                     </button>
                     {% endif %}
                 </td>
@@ -1784,18 +1786,22 @@ function createTableRow(template) {
     <td>${formattedDate}</td>
     <td class="actions-cell">
         <button class="table-btn edit-btn"
+            title="Редактировать" aria-label="Редактировать"
             data-template-id="${template.id}"
             onclick='editTemplateFromRow(this, ${jsId}, ${jsName})'>
-            ✏️ Редактировать
+            ✏️
         </button>
         <button class="table-btn toggle-btn ${template.is_active ? 'is-active' : 'is-not-active'}"
+            title="${template.is_active ? 'Отключить' : 'Включить'}"
+            aria-label="${template.is_active ? 'Отключить' : 'Включить'}"
             onclick='toggleTemplateStatus(${jsId}, ${jsName}, ${template.is_active})'>
-            ${template.is_active ? '⏸️ Отключить' : '▶️ Включить'}
+            ${template.is_active ? '⏸️' : '▶️'}
         </button>
         ${isAdmin ? `
         <button class="table-btn delete-btn"
+            title="Удалить" aria-label="Удалить"
             onclick='deleteTemplate(${jsId}, ${jsName})'>
-            🗑️ Удалить
+            🗑️
         </button>
         ` : ''}
     </td>

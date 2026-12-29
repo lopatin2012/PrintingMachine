@@ -189,17 +189,17 @@
                     <td>{{ product.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                     {% if user and user.role and user.role.is_admin %}
                     <td class="actions-cell">
-                        <button class="table-btn edit-btn"
+                        <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                                 onclick='editProduct({{ product.id|string|tojson|safe }}, {{ product.name|tojson|safe }}, {{ product.article|tojson|safe }}, {{ product.gtin|tojson|safe }}, {{ (product.gtin_unit or "")|tojson|safe }}, {{ (product.external_uuid or "")|tojson|safe }}, {{ product.other_codes_1c|tojson|safe if product.other_codes_1c else "null"|tojson|safe }}, {{ product.date_expiration }})'>
-                            ✏️ Редактировать
+                            ✏️
                         </button>
-                        <button class="table-btn delete-btn"
+                        <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                                 onclick='deleteProduct({{ product.id|string|tojson|safe }}, {{ product.name|tojson|safe }})'>
-                            🗑️ Удалить
+                            🗑️
                         </button>
-                        <button class="table-btn template-btn"
+                        <button class="table-btn template-btn" title="Шаблоны" aria-label="Шаблоны"
                                 onclick='showTemplates({{ product.id|string|tojson|safe }}, {{ product.name|tojson|safe }})'>
-                            📄 Шаблоны
+                            📄
                         </button>
                     </td>
                     {% endif %}

@@ -86,13 +86,13 @@
                 <td>{{ line.edited_at.strftime('%d.%m.%Y %H:%M') }}</td>
                 {% if user and user.role and user.role.is_admin %}
                 <td class="actions-cell">
-                    <button class="table-btn edit-btn"
+                    <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                             onclick='editLine("{{ line.id }}", "{{ line.name|e }}", "{{ line.workshop_id }}")'>
-                        ✏️ Редактировать
+                        ✏️
                     </button>
-                    <button class="table-btn delete-btn"
+                    <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                             onclick='deleteLine("{{ line.id }}", "{{ line.name|e }}")'>
-                        🗑️ Удалить
+                        🗑️
                     </button>
                 </td>
                 {% endif %}
