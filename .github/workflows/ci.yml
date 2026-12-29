@@ -63,7 +63,7 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
-      - name: Unit tests
+      - name: Tests (unit + integration smoke)
         run: python -m pytest -q
 
       # Историческая цепочка ревизий должна проходить с пустой БД целиком.
