@@ -24,7 +24,7 @@
         <h2>👥 Список ролей</h2>
         {% if user and user.role and user.role.is_admin %}
         <button id="addRoleBtn" class="action-button primary">
-            <span class="button-icon">➕</span>
+            <span class="button-icon button-icon-plus">+</span>
             <span class="button-text">Добавить роль</span>
         </button>
         {% endif %}
@@ -88,14 +88,14 @@
                 <td>{{ role.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                 {% if user and user.role and user.role.is_admin %}
                 <td class="actions-cell">
-                    <button class="table-btn edit-btn"
+                    <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                             onclick='editRole({{ role.id|string|tojson|safe }}, {{ role.name|tojson|safe }}, {{ role.description|tojson|safe if role.description else "null"|tojson|safe }}, {{ role.is_admin|tojson }}, {{ role.is_editor|tojson }})'>
-                        ✏️ Редактировать
+                        ✏️
                     </button>
                     {% if role.name|lower not in ['admin', 'editor', 'user'] %}
-                    <button class="table-btn delete-btn"
+                    <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                             onclick='deleteRole({{ role.id|string|tojson|safe }}, {{ role.name|tojson|safe }})'>
-                        🗑️ Удалить
+                        🗑️
                     </button>
                     {% endif %}
                 </td>

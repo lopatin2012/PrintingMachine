@@ -29,7 +29,7 @@
                 <span class="button-text">Контроль</span>
             </a>
             <button id="addPrinterBtn" class="action-button primary">
-                <span class="button-icon">➕</span>
+                <span class="button-icon button-icon-plus">+</span>
                 <span class="button-text">Добавить принтер</span>
             </button>
             {% endif %}
@@ -122,13 +122,13 @@
                     <td>{{ printer.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                     {% if user and user.role and user.role.is_admin %}
                     <td class="actions-cell">
-                        <button class="table-btn edit-btn"
+                        <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                                 onclick='editPrinter("{{ printer.id }}", "{{ printer.name|e }}", "{{ printer.ip_address|e }}", {{ printer.port_address }}, "{{ printer.printer_type }}", "{{ printer.line_id }}", {{ printer.buffer_limit }}, {{ printer.batch_size }})'>
-                            ✏️ Редактировать
+                            ✏️
                         </button>
-                        <button class="table-btn delete-btn"
+                        <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                                 onclick='deletePrinter("{{ printer.id }}", "{{ printer.name|e }}")'>
-                            🗑️ Удалить
+                            🗑️
                         </button>
                     </td>
                     {% endif %}

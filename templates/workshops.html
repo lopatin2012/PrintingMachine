@@ -19,13 +19,13 @@
 {% endblock %}
 
 {% block content %}
-<div class="container">
+<div class="content-container">
     <!-- Меню управления цехами -->
     <div class="page-header">
         <h2>📋 Список цехов</h2>
         {% if user and user.role and user.role.is_admin %}
         <button id="addWorkshopBtn" class="action-button primary">
-            <span class="button-icon">➕</span>
+            <span class="button-icon button-icon-plus">+</span>
             <span class="button-text">Добавить цех</span>
         </button>
         {% endif %}
@@ -68,13 +68,13 @@
                 <td>{{ workshop.edited_at.strftime('%d.%m.%Y %H:%M') }}</td>
                 {% if user and user.role and user.role.is_admin %}
                 <td class="actions-cell">
-                    <button class="table-btn edit-btn"
+                    <button class="table-btn edit-btn" title="Редактировать" aria-label="Редактировать"
                             onclick='editWorkshop("{{ workshop.id }}", {{ workshop.name|tojson }})'>
-                        ✏️ Редактировать
+                        ✏️
                     </button>
-                    <button class="table-btn delete-btn"
+                    <button class="table-btn delete-btn" title="Удалить" aria-label="Удалить"
                             onclick='deleteWorkshop("{{ workshop.id }}", {{ workshop.name|tojson }})'>
-                        🗑️ Удалить
+                        🗑️
                     </button>
                 </td>
                 {% endif %}

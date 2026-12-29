@@ -55,7 +55,12 @@
         {% if products %}
         {% for product in products %}
         <div class="product-card"
-             data-search="{{ product.name|lower }} {{ product.article|lower }} {{ product.gtin|lower }} {{ product.gtin_unit|lower if product.gtin_unit else '' }}">
+             role="button"
+             tabindex="0"
+             aria-label="Выбрать товар {{ product.name|e }}"
+             data-search="{{ product.name|lower }} {{ product.article|lower }} {{ product.gtin|lower }} {{ product.gtin_unit|lower if product.gtin_unit else '' }}"
+             onclick="selectProduct('{{ product.id }}', '{{ product.name|e }}', '{{ product.gtin|e}}', '{{ product.gtin_unit|e if product.gtin_unit else '' }}', '{{ product.article|e if product.article else '' }}', {{ product.date_expiration }})"
+             onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
             <div class="product-header">
                 <h3 class="product-name" data-tooltip="{{ product.name|e }}">{{ product.name }}</h3>
                 <div class="product-codes">
@@ -66,20 +71,6 @@
                     {% endif %}
                 </div>
             </div>
-            <div class="product-info">
-                <div class="info-item">
-                    <span class="info-label">Срок годности:</span>
-                    <span class="info-value">{{ product.date_expiration }} дней</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Шаблонов:</span>
-                    <span class="info-value">{{ product.code_templates|length if product.code_templates else 0 }}</span>
-                </div>
-            </div>
-            <button class="btn-select-product"
-                    onclick="selectProduct('{{ product.id }}', '{{ product.name|e }}', '{{ product.gtin|e}}', '{{ product.gtin_unit|e if product.gtin_unit else '' }}', '{{ product.article|e if product.article else '' }}', {{ product.date_expiration }})">
-                🖨️ Печать этикеток
-            </button>
         </div>
         {% endfor %}
         {% else %}
@@ -174,25 +165,6 @@
                         </div>
                         <small class="form-hint">Принтеры вашего цеха с активным шаблоном для этого продукта</small>
                     </div>
-
-                        <div class="printer-info-section">
-                            <div class="printer-info-card">
-                                <div class="printer-info-icon">🖨️</div>
-                                <div class="printer-info-content">
-                                    <div class="printer-info-title">Принтер</div>
-                                    <div class="printer-info-name" id="printerInfoName">—</div>
-                                    <div class="printer-info-ip" id="printerInfoIp">—</div>
-                                </div>
-                            </div>
-                            <div class="template-info-card">
-                                <div class="template-info-icon">📄</div>
-                                <div class="template-info-content">
-                                    <div class="template-info-title">Шаблон</div>
-                                    <div class="template-info-name" id="templateInfoName" data-tooltip="">—</div>
-                                    <div class="template-info-type" id="templateInfoType">—</div>
-                                </div>
-                            </div>
-                        </div>
 
                         <div class="form-actions">
                             <button type="button" class="btn-secondary" onclick="closePrintForm()">Отмена</button>
@@ -394,7 +366,7 @@ function filterProducts(searchTerm) {
     let visible = 0;
     document.querySelectorAll('.product-card').forEach(card => {
         const match = !searchTerm || (card.dataset.search || '').includes(searchTerm);
-        card.style.display = match ? 'block' : 'none';
+        card.style.display = match ? '' : 'none';
         if (match) visible++;
     });
     const emptyState = document.querySelector('.empty-state');

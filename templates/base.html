@@ -4,42 +4,205 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Веб-печать{% endblock %}</title>
+    <title>{% block title %}Печать{% endblock %}</title>
     {% block css %}{% endblock %}
     <link rel="stylesheet" href="/static/css/base.css">
 </head>
 <body>
+<a class="skip-link" href="#mainContent">Перейти к содержимому</a>
+<div class="page-loader-bar" id="pageLoaderBar" aria-hidden="true"></div>
+<div class="page-loader-overlay" id="pageLoaderOverlay" role="status" aria-live="polite">
+    <div class="page-loader-box">
+        <span class="page-loader-spinner" aria-hidden="true"></span>
+        <span class="page-loader-label">Загрузка страницы…</span>
+    </div>
+</div>
 <div class="container">
     <header>
         <div class="header-content">
-            <div class="panel">
-                <h1>{% block header_title %}Производственная печать{% endblock %}</h1>
-                {% block subtitle %}{% endblock %}
-                {% block back_link %}{% endblock %}
+            <div class="panel header-panel header-logo">
+                <h1>Производственная печать</h1>
             </div>
-            <div class="auth-buttons">
-                <!-- Блок авторизации -->
+            <div class="header-center">
+                {% block subtitle %}{% endblock %}
+                <div class="header-back">{% block back_link %}{% endblock %}</div>
+            </div>
+            <div class="auth-buttons header-right">
                 {% if user %}
                     {% set role_class = 'admin' if user.role and user.role.is_admin else ('editor' if user.role and user.role.is_editor else 'user') %}
                     <div class="auth-status {{ role_class }}">
                         <span class="role-indicator"></span>
                         <span>{{ user.login }}</span>
                         {% if user.role %}
-                            <span class="role-badge {{ role_class }}">{{ user.role.name }}
-                            </span>
+                            <span class="role-badge {{ role_class }}">{{ user.role.name }}</span>
                         {% endif %}
                     </div>
-                <form method="post" action="/user_logout" style="display:inline;">
-                    <button type="submit" class="link-button auth-button danger">Выйти</button>
-                </form>
+                    <form method="post" action="/user_logout" style="display:inline;">
+                        <button type="submit" class="link-button auth-button">Выйти</button>
+                    </form>
                 {% endif %}
             </div>
         </div>
     </header>
 
-    {% block content %}{% endblock %}
-</div>
+    {% set current_path = request.url.path if request else '/' %}
+    <div class="{% if user %}app-shell{% else %}guest-shell{% endif %}" id="appShell">
+        {% if user %}
+        <aside class="app-sidebar" id="appSidebar" aria-label="Боковое меню">
+            <div class="sidebar-header">
+                <a class="sidebar-brand" href="/">Рабочий стол</a>
+                <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Закрыть меню">×</button>
+            </div>
+            <nav class="sidebar-nav" aria-label="Разделы">
+                <div class="nav-group">
+                    <div class="nav-group-title">Печать</div>
+                    <a class="nav-link{% if current_path == '/' %} active{% endif %}" href="/">Главная</a>
+                    <a class="nav-link{% if current_path == '/printing' %} active{% endif %}" href="/printing">Печать этикеток</a>
+                    <a class="nav-link{% if current_path == '/datamatrix-print' %} active{% endif %}" href="/datamatrix-print">DataMatrix из файла</a>
+                    <a class="nav-link{% if current_path == '/printing/history' %} active{% endif %}" href="/printing/history">История печати</a>
+                </div>
 
+                {% if user.role and user.role.is_admin %}
+                <div class="nav-group">
+                    <div class="nav-group-title">Справочники</div>
+                    <a class="nav-link{% if current_path == '/products' %} active{% endif %}" href="/products">Продукты</a>
+                    <a class="nav-link{% if current_path == '/templates' or current_path.startswith('/templates/') %} active{% endif %}" href="/templates">Шаблоны</a>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-group-title">Производство</div>
+                    <a class="nav-link{% if current_path == '/workshops' %} active{% endif %}" href="/workshops">Цеха</a>
+                    <a class="nav-link{% if current_path == '/lines' %} active{% endif %}" href="/lines">Линии</a>
+                    <a class="nav-link{% if current_path == '/printers' %} active{% endif %}" href="/printers">Принтеры</a>
+                    <a class="nav-link{% if current_path == '/printers/control' %} active{% endif %}" href="/printers/control">Контроль принтеров</a>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-group-title">Доступ</div>
+                    <a class="nav-link{% if current_path == '/users' %} active{% endif %}" href="/users">Пользователи</a>
+                    <a class="nav-link{% if current_path == '/workshop-users' %} active{% endif %}" href="/workshop-users">Пользователи цеха</a>
+                    <a class="nav-link{% if current_path == '/roles' %} active{% endif %}" href="/roles">Роли</a>
+                </div>
+                {% elif user.role and user.role.is_editor %}
+                <div class="nav-group">
+                    <div class="nav-group-title">Редактирование</div>
+                    <a class="nav-link{% if current_path == '/templates' or current_path.startswith('/templates/') %} active{% endif %}" href="/templates">Шаблоны</a>
+                </div>
+                {% endif %}
+            </nav>
+        </aside>
+        <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+        {% endif %}
+        <main class="{% if user %}main-content{% else %}guest-main{% endif %}" id="mainContent">
+            {% if user %}
+            <div class="mobile-nav-bar">
+                <button type="button" class="sidebar-toggle" id="sidebarToggle"
+                        aria-controls="appSidebar" aria-expanded="false">☰ Меню</button>
+            </div>
+            {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+<script>
+    (function () {
+        const shell = document.getElementById('appShell');
+        const sidebar = document.getElementById('appSidebar');
+        const toggle = document.getElementById('sidebarToggle');
+        const closeBtn = document.getElementById('sidebarClose');
+        const backdrop = document.getElementById('sidebarBackdrop');
+        if (!shell || !sidebar || !toggle) return;
+
+        function setOpen(open) {
+            shell.classList.toggle('sidebar-open', open);
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            document.body.classList.toggle('nav-open', open);
+        }
+
+        toggle.addEventListener('click', function () {
+            setOpen(!shell.classList.contains('sidebar-open'));
+        });
+        if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
+        if (backdrop) backdrop.addEventListener('click', function () { setOpen(false); });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && shell.classList.contains('sidebar-open')) {
+                setOpen(false);
+            }
+        });
+    }());
+
+    // Плавные переходы и индикатор загрузки между страницами
+    (function () {
+        const bar = document.getElementById('pageLoaderBar');
+        let loading = false;
+
+        function showPageLoader() {
+            if (loading) return;
+            loading = true;
+            document.body.classList.add('page-leaving');
+            if (bar) {
+                bar.classList.remove('is-done');
+                bar.classList.add('is-loading');
+            }
+        }
+
+        function hidePageLoader() {
+            loading = false;
+            document.body.classList.remove('page-leaving');
+            if (bar && bar.classList.contains('is-loading')) {
+                bar.classList.remove('is-loading');
+                bar.classList.add('is-done');
+                if (typeof setTimeout === 'function') {
+                    setTimeout(function () { bar.classList.remove('is-done'); }, 260);
+                }
+            }
+        }
+
+        document.addEventListener('click', function (event) {
+            if (event.defaultPrevented) return;
+            if (event.button !== undefined && event.button !== 0) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+            const target = event.target;
+            const link = target && typeof target.closest === 'function'
+                ? target.closest('a[href]')
+                : null;
+            if (!link) return;
+            if (link.target && link.target !== '_self') return;
+            if (typeof link.hasAttribute === 'function' && link.hasAttribute('download')) return;
+
+            const href = typeof link.getAttribute === 'function' ? link.getAttribute('href') : '';
+            if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
+            if (typeof window === 'undefined' || typeof URL === 'undefined') return;
+
+            try {
+                const url = new URL(link.href, window.location.href);
+                if (url.origin !== window.location.origin) return;
+                if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+            } catch (err) {
+                return;
+            }
+
+            showPageLoader();
+        });
+
+        document.addEventListener('submit', function (event) {
+            if (event.defaultPrevented) return;
+            const form = event.target;
+            if (form && form.target && form.target !== '' && form.target !== '_self') return;
+            showPageLoader();
+        });
+
+        if (typeof window !== 'undefined' && window.addEventListener) {
+            window.addEventListener('pageshow', hidePageLoader);
+            window.addEventListener('beforeunload', showPageLoader);
+        }
+
+        if (document.readyState === 'complete') {
+            hidePageLoader();
+        } else {
+            document.addEventListener('DOMContentLoaded', hidePageLoader);
+        }
+    }());
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
