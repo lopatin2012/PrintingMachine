@@ -31,7 +31,7 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: printing_machine_test
-      DEBUG: "False"
+      DEBUG: "True"
       SECRET_KEY: ci-test-secret
       ADMIN_LOGIN: admin
       ADMIN_PASSWORD: admin
@@ -49,6 +49,11 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+
+      - name: Install system libraries (libdmtx)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdmtx-dev
 
       - name: Install dependencies
         run: |
