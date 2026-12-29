@@ -61,8 +61,13 @@ def main() -> int:
                 date_expiration = EXCLUDED.date_expiration
             """,
             (
-                p['id'], p['article'], p['name'], p['gtin'], p.get('gtin_unit'),
-                p.get('external_uuid'), p.get('other_codes_1c'),
+                p['id'],
+                p['article'],
+                p['name'],
+                p['gtin'],
+                p.get('gtin_unit'),
+                p.get('external_uuid'),
+                p.get('other_codes_1c'),
                 p['date_expiration'],
             ),
         )
@@ -71,16 +76,16 @@ def main() -> int:
     # --- Шаблоны: upsert по id, ссылки по артикулу/имени -------------------
     loaded = skipped = 0
     for t in templates:
-        cur.execute('SELECT id FROM products WHERE article = %s',
-                    (t['product_article'],))
+        cur.execute('SELECT id FROM products WHERE article = %s', (t['product_article'],))
         product_row = cur.fetchone()
-        cur.execute('SELECT id FROM printers WHERE name = %s',
-                    (t['printer_name'],))
+        cur.execute('SELECT id FROM printers WHERE name = %s', (t['printer_name'],))
         printer_row = cur.fetchone()
         if not product_row or not printer_row:
-            print(f"  ПРОПУСК шаблона {t['name']!r}: "
-                  f"product={t['product_article']!r}, "
-                  f"printer={t['printer_name']!r} не найдены")
+            print(
+                f"  ПРОПУСК шаблона {t['name']!r}: "
+                f"product={t['product_article']!r}, "
+                f"printer={t['printer_name']!r} не найдены"
+            )
             skipped += 1
             continue
 
@@ -100,8 +105,12 @@ def main() -> int:
                 is_print_gtin_unit = EXCLUDED.is_print_gtin_unit
             """,
             (
-                t['id'], product_row[0], printer_row[0], t['print_code'],
-                t['name'], bool(t.get('is_active', True)),
+                t['id'],
+                product_row[0],
+                printer_row[0],
+                t['print_code'],
+                t['name'],
+                bool(t.get('is_active', True)),
                 bool(t.get('uip_include_batch', False)),
                 bool(t.get('is_print_gtin_unit', False)),
             ),

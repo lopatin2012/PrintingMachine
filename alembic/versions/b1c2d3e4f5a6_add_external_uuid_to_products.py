@@ -5,6 +5,7 @@ Revises: a7b8c9d0e1f2
 Create Date: 2026-10-04 12:00:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -25,12 +26,17 @@ def upgrade() -> None:
     op.add_column(
         'products',
         sa.Column(
-            'external_uuid', sa.String(length=100), nullable=True,
+            'external_uuid',
+            sa.String(length=100),
+            nullable=True,
             comment='UUID продукта во внешнем сервисе кодов (для DataMatrix-кодов по UUID)',
         ),
     )
     op.create_index(
-        'ix_products_external_uuid', 'products', ['external_uuid'], unique=False,
+        'ix_products_external_uuid',
+        'products',
+        ['external_uuid'],
+        unique=False,
     )
 
 

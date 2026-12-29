@@ -115,7 +115,8 @@ def test_uip_batch_length_depends_on_article_placeholder():
 
 def test_uip_batch_zeros_when_batch_excluded():
     values = compute_placeholder_values(
-        ALL_TEMPLATE, **_kwargs(uip_include_batch=False),
+        ALL_TEMPLATE,
+        **_kwargs(uip_include_batch=False),
     )
     assert set(values['{uip_batch}']) == {'0'}
     assert len(values['{uip_batch}']) == 8
@@ -125,21 +126,16 @@ def test_uip_datamatrix_value():
     # {UIP}: (01) GTIN ГУ, (11) дата, (10) артикул+7 нулей, (21) коробка,
     # (90) GTIN единицы; между (10)/(21) и (21)/(90) — GS.
     values = compute_placeholder_values(ALL_TEMPLATE, **_kwargs())
-    expected = (
-        f'01{GTIN}1126030510{ARTICLE}0000000'
-        f'{UIP_GS}2100007{UIP_GS}90{GTIN_UNIT}'
-    )
+    expected = f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100007{UIP_GS}90{GTIN_UNIT}'
     assert values['{UIP}'] == expected
 
 
 def test_uip_datamatrix_substitution():
     result = substitute_placeholders(
-        '^XA^BXN,10,200^FD{UIP}^FS^XZ', **_kwargs(current_box=1),
+        '^XA^BXN,10,200^FD{UIP}^FS^XZ',
+        **_kwargs(current_box=1),
     )
-    expected = (
-        f'01{GTIN}1126030510{ARTICLE}0000000'
-        f'{UIP_GS}2100001{UIP_GS}90{GTIN_UNIT}'
-    )
+    expected = f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100001{UIP_GS}90{GTIN_UNIT}'
     assert f'^FD{expected}^FS' in result
     assert '{UIP}' not in result
 
@@ -150,7 +146,8 @@ def test_uip_datamatrix_marker_only_when_requested():
     zpl = '^XA^BXN,10,200^FD{UIP}^FS^XZ'
     plain = substitute_placeholders(zpl, **_kwargs(current_box=1))
     marked = substitute_placeholders(
-        zpl, **_kwargs(current_box=1, mark_uip=True),
+        zpl,
+        **_kwargs(current_box=1, mark_uip=True),
     )
     assert UIP_DM_MARKER not in plain
     assert UIP_DM_MARKER in marked
@@ -159,11 +156,10 @@ def test_uip_datamatrix_marker_only_when_requested():
 
 def test_uip_datamatrix_value_with_empty_gtin_unit():
     values = compute_placeholder_values(
-        ALL_TEMPLATE, **_kwargs(gtin_unit=''),
+        ALL_TEMPLATE,
+        **_kwargs(gtin_unit=''),
     )
-    assert values['{UIP}'] == (
-        f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100007{UIP_GS}90'
-    )
+    assert values['{UIP}'] == (f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100007{UIP_GS}90')
 
 
 def test_uip_datamatrix_is_recognized_as_gs1():
@@ -177,8 +173,12 @@ def test_build_uip_codes_per_box():
     # Выгрузка TXT/PDF для шаблонов с {UIP}: по коду на коробку, начиная
     # с first_box (в коде коробка — 5 знаков).
     codes = build_uip_codes(
-        gtin=GTIN, gtin_unit=GTIN_UNIT, article=ARTICLE,
-        marking_date=MARK, amount=2, first_box=3,
+        gtin=GTIN,
+        gtin_unit=GTIN_UNIT,
+        article=ARTICLE,
+        marking_date=MARK,
+        amount=2,
+        first_box=3,
     )
     expected = [
         f'01{GTIN}1126030510{ARTICLE}0000000{UIP_GS}2100003{UIP_GS}90{GTIN_UNIT}',
@@ -188,10 +188,16 @@ def test_build_uip_codes_per_box():
 
 
 def test_build_uip_codes_empty_returns_empty_list():
-    assert build_uip_codes(
-        gtin=GTIN, gtin_unit=GTIN_UNIT, article=ARTICLE,
-        marking_date=MARK, amount=0,
-    ) == []
+    assert (
+        build_uip_codes(
+            gtin=GTIN,
+            gtin_unit=GTIN_UNIT,
+            article=ARTICLE,
+            marking_date=MARK,
+            amount=0,
+        )
+        == []
+    )
 
 
 def test_datamatrix_value_passed_through():

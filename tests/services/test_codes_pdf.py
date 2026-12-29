@@ -12,8 +12,7 @@ CODE_2 = '010460999000001121000002\x1d930002'
 
 
 def test_build_pdf_returns_pdf_bytes():
-    pdf = build_codes_pdf([CODE_1, CODE_2], product_name='Тестовый DM',
-                          gtin='04609990000011')
+    pdf = build_codes_pdf([CODE_1, CODE_2], product_name='Тестовый DM', gtin='04609990000011')
     assert pdf.startswith(b'%PDF')
     assert len(pdf) > 1000
 

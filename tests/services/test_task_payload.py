@@ -65,8 +65,12 @@ def test_template_task_roundtrip():
 
 def test_file_task_roundtrip_with_layout():
     layout = LabelLayout(
-        width_mm=58.0, height_mm=40.0, module_dots=6,
-        offset_x_mm=1.5, offset_y_mm=-2.0, dpi=203,
+        width_mm=58.0,
+        height_mm=40.0,
+        module_dots=6,
+        offset_x_mm=1.5,
+        offset_y_mm=-2.0,
+        dpi=203,
     )
     task = PrintTask(
         job_id=uuid4(),

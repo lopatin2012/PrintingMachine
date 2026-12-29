@@ -50,9 +50,23 @@ QUIET_ZONE_MODULES = 2
 
 # Значения, которые считаем заголовком таблицы, а не кодом.
 _HEADER_VALUES = {
-    'code', 'codes', 'datamatrix', 'data matrix', 'data-matrix', 'dm',
-    'marking code', 'serial', 'serial number', 'value',
-    'код', 'коды', 'код маркировки', 'ким', 'киз', 'значение', 'серийный номер',
+    'code',
+    'codes',
+    'datamatrix',
+    'data matrix',
+    'data-matrix',
+    'dm',
+    'marking code',
+    'serial',
+    'serial number',
+    'value',
+    'код',
+    'коды',
+    'код маркировки',
+    'ким',
+    'киз',
+    'значение',
+    'серийный номер',
 }
 
 
@@ -114,6 +128,7 @@ class LabelGeometry:
 
 
 # ── Разбор файла ────────────────────────────────────────────────────────────
+
 
 def decode_codes_text(raw: bytes) -> Tuple[str, str]:
     """Декодировать содержимое файла, вернуть (текст, кодировка).
@@ -191,16 +206,15 @@ def parse_codes_file(raw: bytes, filename: str = '') -> ParsedCodes:
     """
     if not raw:
         raise CodesFileError('Файл пустой — загрузите файл с кодами DataMatrix.')
-    if (filename.lower().endswith(('.xlsx', '.xls', '.xlsm', '.xlsb'))
-            or raw.startswith((b'PK\x03\x04', b'\xd0\xcf\x11\xe0'))):
+    if filename.lower().endswith(('.xlsx', '.xls', '.xlsm', '.xlsb')) or raw.startswith(
+        (b'PK\x03\x04', b'\xd0\xcf\x11\xe0')
+    ):
         raise CodesFileError(
             'Excel-файлы не поддерживаются. Сохраните лист как CSV (UTF-8) '
             'или TXT — по одному коду в строке — и загрузите его.'
         )
     if raw.startswith((b'\x89PNG\r\n\x1a\n', b'%PDF', b'GIF8', b'\xff\xd8\xff')):
-        raise CodesFileError(
-            'Файл похож на двоичный. Загрузите текстовый TXT или CSV с кодами.'
-        )
+        raise CodesFileError('Файл похож на двоичный. Загрузите текстовый TXT или CSV с кодами.')
 
     text, encoding = decode_codes_text(raw)
     values, skipped_empty = _extract_values(text, filename)
@@ -273,6 +287,7 @@ def find_unencodable_code(
 
 # ── Раскладка и ZPL ─────────────────────────────────────────────────────────
 
+
 def validate_layout(layout: LabelLayout) -> LabelLayout:
     """Проверить параметры раскладки и вернуть нормализованную копию."""
     try:
@@ -286,24 +301,13 @@ def validate_layout(layout: LabelLayout) -> LabelLayout:
         raise LabelLayoutError(f'Некорректные параметры этикетки: {e}') from e
 
     if not (MIN_LABEL_MM <= width <= MAX_LABEL_MM):
-        raise LabelLayoutError(
-            f'Ширина этикетки должна быть от {MIN_LABEL_MM:g} до '
-            f'{MAX_LABEL_MM:g} мм.'
-        )
+        raise LabelLayoutError(f'Ширина этикетки должна быть от {MIN_LABEL_MM:g} до {MAX_LABEL_MM:g} мм.')
     if not (MIN_LABEL_MM <= height <= MAX_LABEL_MM):
-        raise LabelLayoutError(
-            f'Высота этикетки должна быть от {MIN_LABEL_MM:g} до '
-            f'{MAX_LABEL_MM:g} мм.'
-        )
+        raise LabelLayoutError(f'Высота этикетки должна быть от {MIN_LABEL_MM:g} до {MAX_LABEL_MM:g} мм.')
     if not (MIN_MODULE_DOTS <= module <= MAX_MODULE_DOTS):
-        raise LabelLayoutError(
-            f'Размер модуля должен быть от {MIN_MODULE_DOTS} до '
-            f'{MAX_MODULE_DOTS} точек.'
-        )
+        raise LabelLayoutError(f'Размер модуля должен быть от {MIN_MODULE_DOTS} до {MAX_MODULE_DOTS} точек.')
     if abs(offset_x) > MAX_OFFSET_MM or abs(offset_y) > MAX_OFFSET_MM:
-        raise LabelLayoutError(
-            f'Смещение символа не должно превышать ±{MAX_OFFSET_MM:g} мм.'
-        )
+        raise LabelLayoutError(f'Смещение символа не должно превышать ±{MAX_OFFSET_MM:g} мм.')
     if not (50 <= dpi <= 1200):
         raise LabelLayoutError('Разрешение принтера должно быть от 50 до 1200 dpi.')
 
@@ -393,14 +397,7 @@ def build_label_zpl(code: str, layout: LabelLayout) -> Tuple[str, LabelGeometry]
         module_dots=geometry.module_dots,
         quiet_zone=geometry.quiet_zone,
     )
-    zpl = (
-        f'^XA\r\n'
-        f'^PW{geometry.label_width_dots}\r\n'
-        f'^LL{geometry.label_height_dots}\r\n'
-        f'^LH0,0\r\n'
-        f'{gfa}\r\n'
-        f'^XZ'
-    )
+    zpl = f'^XA\r\n^PW{geometry.label_width_dots}\r\n^LL{geometry.label_height_dots}\r\n^LH0,0\r\n{gfa}\r\n^XZ'
     return zpl, geometry
 
 

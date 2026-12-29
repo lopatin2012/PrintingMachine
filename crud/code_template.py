@@ -19,16 +19,11 @@ class CodeTemplateCRUD(BaseCRUD[CodeTemplate, CodeTemplateCreate, CodeTemplateUp
     async def get_active_templates_by_printer(self, db: AsyncSession, printer_id: UUID):
         """Получить активные шаблоны для принтера"""
         result = await db.execute(
-            select(self.model).where(
-                self.model.printer_id == printer_id,
-                self.model.is_active.is_(True)
-            )
+            select(self.model).where(self.model.printer_id == printer_id, self.model.is_active.is_(True))
         )
         return result.scalars().all()
 
     async def get_templates_by_product(self, db: AsyncSession, product_id: UUID):
         """Получить все шаблоны для продукта"""
-        result = await db.execute(
-            select(self.model).where(self.model.product_id == product_id)
-        )
+        result = await db.execute(select(self.model).where(self.model.product_id == product_id))
         return result.scalars().all()

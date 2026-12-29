@@ -7,6 +7,7 @@ from sqlalchemy.types import DateTime, TypeDecorator
 
 moscow_tz = ZoneInfo('Europe/Moscow')
 
+
 class MoscowDateTime(TypeDecorator):
     """Автоматическая конвертация datetime из UTC в Московское"""
 

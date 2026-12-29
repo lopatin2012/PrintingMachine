@@ -6,7 +6,6 @@
 ZPL-графику ``^GF`` для подмены ``^BX`` в превью.
 """
 
-
 import pytest
 from pylibdmtx.pylibdmtx import decode as dmtx_decode
 
@@ -105,7 +104,10 @@ def test_orientation_does_not_break_symbol():
 
 def test_gfa_format():
     gfa, w, h = datamatrix_to_zpl_gfa(
-        CODE, origin_x=10, origin_y=20, module_dots=4,
+        CODE,
+        origin_x=10,
+        origin_y=20,
+        module_dots=4,
     )
     assert gfa.startswith('^FO10,20^GFA,')
     assert gfa.endswith('^FS')
@@ -121,9 +123,7 @@ def test_gfa_format():
 
 
 def test_replace_bx_with_gf():
-    zpl = (
-        '^XA^PW812^LL406^FO50,50^BXR,4,200,,,^FD' + CODE + '^FS^XZ'
-    )
+    zpl = '^XA^PW812^LL406^FO50,50^BXR,4,200,,,^FD' + CODE + '^FS^XZ'
     out, count = replace_datamatrix_with_graphics(zpl)
     assert count == 1
     assert '^BX' not in out
@@ -140,10 +140,7 @@ def test_replace_leaves_non_datamatrix_untouched():
 
 def test_replace_decodes_fh_hex_data():
     # GS (0x1D) закодирован как _1D при ^FH.
-    zpl = (
-        '^XA^FO10,10^BXN,4,200^FH^FD'
-        '0104601751020529215TsqZb_1D93wdcS^FS^XZ'
-    )
+    zpl = '^XA^FO10,10^BXN,4,200^FH^FD0104601751020529215TsqZb_1D93wdcS^FS^XZ'
     out, count = replace_datamatrix_with_graphics(zpl)
     assert count == 1
     assert '^GFA,' in out

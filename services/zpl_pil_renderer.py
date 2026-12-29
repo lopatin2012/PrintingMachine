@@ -130,9 +130,13 @@ def _decode_hex_field(data: str) -> str:
     n = len(data)
     while i < n:
         ch = data[i]
-        if ch == '_' and i + 2 < n and data[i + 1] in '0123456789ABCDEFabcdef' \
-                and data[i + 2] in '0123456789ABCDEFabcdef':
-            out.append(chr(int(data[i + 1:i + 3], 16)))
+        if (
+            ch == '_'
+            and i + 2 < n
+            and data[i + 1] in '0123456789ABCDEFabcdef'
+            and data[i + 2] in '0123456789ABCDEFabcdef'
+        ):
+            out.append(chr(int(data[i + 1 : i + 3], 16)))
             i += 3
         else:
             out.append(ch)
@@ -142,11 +146,7 @@ def _decode_hex_field(data: str) -> str:
 
 def _unescape_fd(data: str) -> str:
     """Разворачивает спец-символы ^FD: \\& — перевод строки, \\^ — '^', \\\\ — '\\'."""
-    return (
-        data.replace('\\&', '\n')
-        .replace('\\^', '^')
-        .replace('\\\\', '\\')
-    )
+    return data.replace('\\&', '\n').replace('\\^', '^').replace('\\\\', '\\')
 
 
 def _code128_bars(data: str, gs1: bool = False) -> str:
@@ -158,9 +158,7 @@ def _code128_bars(data: str, gs1: bool = False) -> str:
     else:
         code = Code128(prepared)
     encoded = code.encoded  # символы без контрольного
-    encoded.append(
-        sum([encoded[0]] + [i * v for i, v in enumerate(encoded[1:], start=1)]) % 103
-    )
+    encoded.append(sum([encoded[0]] + [i * v for i, v in enumerate(encoded[1:], start=1)]) % 103)
     return ''.join(_code128.CODES[n] for n in encoded) + _code128.STOP + '11'
 
 
@@ -225,9 +223,7 @@ class _ZplRenderer:
         self.hex_mode = False
         self.field_block: list[float] | None = None
 
-        self.image = Image.new(
-            'RGB', (self.px_w, self.px_h), 'white'
-        )
+        self.image = Image.new('RGB', (self.px_w, self.px_h), 'white')
         self.draw = ImageDraw.Draw(self.image)
 
     # ------------------------------------------------------------------ API
@@ -380,7 +376,9 @@ class _ZplRenderer:
         outline = fill
         self.draw.rectangle(
             [x, y, x + w * self.scale, y + h * self.scale],
-            outline=outline, fill=None, width=int(t * self.scale),
+            outline=outline,
+            fill=None,
+            width=int(t * self.scale),
         )
 
     # ------------------------------------------------------------- текст
@@ -389,8 +387,7 @@ class _ZplRenderer:
         if not data:
             return
         lines = data.split('\n')
-        orient_deg = (ORIENT_DEG.get(self.field_orient, 0)
-                      + ORIENT_DEG.get(self.font_orient, 0)) % 360
+        orient_deg = (ORIENT_DEG.get(self.field_orient, 0) + ORIENT_DEG.get(self.font_orient, 0)) % 360
         font_px = max(8, int(self.font_height * self.scale))
         font = _get_font(font_px, mono=self.font_id == '1')
 
@@ -406,8 +403,7 @@ class _ZplRenderer:
         ascent, descent = font.getmetrics()
         line_px = ascent + descent
         text_h = line_px * len(wrapped)
-        text_w = max((self.draw.textbbox((0, 0), ln, font=font)[2] for ln in wrapped),
-                     default=0)
+        text_w = max((self.draw.textbbox((0, 0), ln, font=font)[2] for ln in wrapped), default=0)
 
         # Сжатие по ширине ^A0N,h,w (w < h — «узкий» шрифт).
         if self.font_width and self.font_height and self.font_width < self.font_height:
@@ -469,9 +465,14 @@ class _ZplRenderer:
         mode = (rest[4] or '').upper() if len(rest) > 4 else 'N'
         gs1 = mode in ('A', 'U', 'D') or ucc == 'Y' or '\x1d' in data
         self._draw_linear_barcode(
-            orient, data, _code128_bars(data, gs1),
-            self.barcode_mod, height,
-            hri=hri_yn != 'N', hri_above=hri_above, hri_text=_hri_text(data, gs1),
+            orient,
+            data,
+            _code128_bars(data, gs1),
+            self.barcode_mod,
+            height,
+            hri=hri_yn != 'N',
+            hri_above=hri_above,
+            hri_text=_hri_text(data, gs1),
         )
 
     def _barcode_3(self, orient: str, rest: list[str], data: str) -> None:
@@ -482,7 +483,11 @@ class _ZplRenderer:
         code = Code39(data)
         bits = code.build()[0]
         self._draw_linear_barcode(
-            orient, data, bits, self.barcode_mod, height,
+            orient,
+            data,
+            bits,
+            self.barcode_mod,
+            height,
             hri=hri_yn != 'N',
         )
 
@@ -495,7 +500,11 @@ class _ZplRenderer:
 
         bits = ITF(data).build()[0]
         self._draw_linear_barcode(
-            orient, data, bits, self.barcode_mod, height,
+            orient,
+            data,
+            bits,
+            self.barcode_mod,
+            height,
             hri=hri_yn != 'N',
         )
 
@@ -506,7 +515,11 @@ class _ZplRenderer:
 
         code = EAN13(data[:13].ljust(13, '0'))
         self._draw_linear_barcode(
-            orient, data, code.build()[0], self.barcode_mod, height,
+            orient,
+            data,
+            code.build()[0],
+            self.barcode_mod,
+            height,
             hri=hri_yn != 'N',
         )
 
@@ -517,7 +530,11 @@ class _ZplRenderer:
 
         code = EAN8(data[:8].ljust(8, '0'))
         self._draw_linear_barcode(
-            orient, data, code.build()[0], self.barcode_mod, height,
+            orient,
+            data,
+            code.build()[0],
+            self.barcode_mod,
+            height,
             hri=hri_yn != 'N',
         )
 
@@ -597,11 +614,15 @@ class _ZplRenderer:
                 from services.datamatrix_renderer import render_datamatrix_image
 
                 tmp = render_datamatrix_image(
-                    data, module_px=cell_px, quiet_zone=1, orient=orient,
+                    data,
+                    module_px=cell_px,
+                    quiet_zone=1,
+                    orient=orient,
                 ).convert('RGBA')
             except Exception as e:
                 logger.warning(
-                    'DataMatrix не отрисован локально (%s) — плейсхолдер', e,
+                    'DataMatrix не отрисован локально (%s) — плейсхолдер',
+                    e,
                 )
 
         if tmp is None:
@@ -611,8 +632,7 @@ class _ZplRenderer:
             tdraw = ImageDraw.Draw(tmp)
             tdraw.rectangle([0, 0, side - 1, side - 1], outline='black', width=2)
             font = _get_font(max(10, int(10 * self.scale)))
-            tdraw.text((side // 2, side // 2), 'DM', font=font, fill='black',
-                       anchor='mm')
+            tdraw.text((side // 2, side // 2), 'DM', font=font, fill='black', anchor='mm')
         # Ориентация N/R/I/B уже применена рендерером (render_datamatrix_image).
 
         x = (self.origin_x + self.label_home_x) * self.scale

@@ -22,8 +22,7 @@ from services.print_queue import rasterize_datamatrix
 
 # Реальный шаблон из БД («Печать DM»): ^FO с пробелом и «странным» \, перед ^FD.
 TEMPLATE = (
-    '^XA^PW1100\r\n^LL200\r\n^CI28\r\n~SD14\r\n^PR10\r\n'
-    '^FO30,30 ^BXN,6,200,,,,\\,1 ^FD{datamatrix}^FS\r\n\r\n^XZ'
+    '^XA^PW1100\r\n^LL200\r\n^CI28\r\n~SD14\r\n^PR10\r\n^FO30,30 ^BXN,6,200,,,,\\,1 ^FD{datamatrix}^FS\r\n\r\n^XZ'
 )
 
 # Код с «проблемными» для ^BX quality 200 символами: подчёркивание (escape)
@@ -60,7 +59,7 @@ def _decode_gfa(zpl: str):
     img = Image.new('L', (width + 2 * margin, height + 2 * margin), 255)
     px = img.load()
     for row in range(height):
-        row_bytes = data[row * bytes_per_row:(row + 1) * bytes_per_row]
+        row_bytes = data[row * bytes_per_row : (row + 1) * bytes_per_row]
         for col, byte in enumerate(row_bytes):
             for bit in range(8):
                 if byte & (0x80 >> bit):
@@ -100,14 +99,23 @@ def test_uip_template_raster_has_single_fnc1_and_keeps_gs_data():
     from services.datamatrix_renderer import UIP_DM_MARKER
 
     expected = build_uip_datamatrix(
-        '04600000000017', '04600000000024', 'AB12', '260305', '00001',
+        '04600000000017',
+        '04600000000024',
+        'AB12',
+        '260305',
+        '00001',
     )
     zpl = substitute_placeholders(
         '^XA^FO20,340^BXN,4,200^FD{UIP}^FS^XZ',
-        batch_number='1564', marking_date=date(2026, 3, 5),
-        expiration_date=date(2026, 3, 15), current_box=1,
-        gtin='04600000000017', gtin_unit='04600000000024',
-        article='AB12', uip_include_batch=True, mark_uip=True,
+        batch_number='1564',
+        marking_date=date(2026, 3, 5),
+        expiration_date=date(2026, 3, 15),
+        current_box=1,
+        gtin='04600000000017',
+        gtin_unit='04600000000024',
+        article='AB12',
+        uip_include_batch=True,
+        mark_uip=True,
     )
     assert UIP_DM_MARKER + expected in zpl
 
@@ -126,17 +134,20 @@ def test_uip_template_is_rasterized_too():
 
     from helpers.printers import build_product_zpl
 
-    uip_zpl = (
-        '^XA^FO20,340^BXN,2,200^FD'
-        '{uip_gtin}{uip_marking_date}{uip_article}{uip_batch}^FS^XZ'
-    )
+    uip_zpl = '^XA^FO20,340^BXN,2,200^FD{uip_gtin}{uip_marking_date}{uip_article}{uip_batch}^FS^XZ'
     product = SimpleNamespace(
-        gtin='04600000000017', gtin_unit='04600000000024',
-        article='AB12', date_expiration=10,
+        gtin='04600000000017',
+        gtin_unit='04600000000024',
+        article='AB12',
+        date_expiration=10,
     )
     zpl = build_product_zpl(
-        uip_zpl, product=product, batch_number='1564',
-        marking_date=date(2026, 3, 5), current_box=1, uip_include_batch=True,
+        uip_zpl,
+        product=product,
+        batch_number='1564',
+        marking_date=date(2026, 3, 5),
+        current_box=1,
+        uip_include_batch=True,
     )
     out = rasterize_datamatrix(zpl)
     assert '^BX' not in out
@@ -156,4 +167,5 @@ def test_empty_datamatrix_field_left_unchanged():
 
 if __name__ == '__main__':
     import pytest
+
     pytest.main([__file__, '-v'])

@@ -18,15 +18,11 @@ class LineCRUD(BaseCRUD[Line, LineCreate, LineUpdate]):
         """Получить по имени"""
         from sqlalchemy import select
 
-        result = await db.execute(
-            select(self.model).where(self.model.name == name)
-        )
+        result = await db.execute(select(self.model).where(self.model.name == name))
 
         return result.scalar_one_or_none()
 
     async def get_lines_by_workshop(self, db: AsyncSession, workshop_id: UUID) -> list[Line]:
         """Получить все линии цеха"""
-        result = await db.execute(
-            select(self.model).where(self.model.workshop_id == workshop_id)
-        )
+        result = await db.execute(select(self.model).where(self.model.workshop_id == workshop_id))
         return result.scalars().all()

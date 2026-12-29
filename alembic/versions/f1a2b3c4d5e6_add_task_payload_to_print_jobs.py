@@ -5,6 +5,7 @@ Revises: e5f6a7b8c9d0
 Create Date: 2026-12-29 12:00:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -25,7 +26,9 @@ def upgrade() -> None:
     op.add_column(
         'print_jobs',
         sa.Column(
-            'task_payload', sa.LargeBinary(), nullable=True,
+            'task_payload',
+            sa.LargeBinary(),
+            nullable=True,
             comment='Сжатый JSON с параметрами PrintTask для восстановления после рестарта',
         ),
     )

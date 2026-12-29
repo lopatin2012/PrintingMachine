@@ -23,18 +23,15 @@ router = APIRouter(tags=['lines'])
 line_crud = LineCRUD()
 workshop_crud = WorkshopCRUD()
 
+
 @router.get('/lines', response_class=HTMLResponse)
 async def line_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Страница линий"""
     # Получаем все линии с цеха.
     result = await db.execute(
-        select(Line)
-        .join(Workshop, Line.workshop_id == Workshop.id)
-        .order_by(Workshop.name, Line.name)
+        select(Line).join(Workshop, Line.workshop_id == Workshop.id).order_by(Workshop.name, Line.name)
     )
     lines = result.scalars().all()
 
@@ -53,46 +50,41 @@ async def line_page(
             'workshops': workshops,
             'user': current_user,
             'success': success,
-            'error': error
-        }
+            'error': error,
+        },
     )
+
 
 @router.post('/lines')
 async def line_create(
-        request: Request,
-        name: str = Form(...),
-        workshop_id: UUID = Form(...),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request,
+    name: str = Form(...),
+    workshop_id: UUID = Form(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Добавить линию"""
     # Валидация.
     name = name.strip()
     if len(name) < 2:
         return RedirectResponse(
-            url='/lines?error=Название линии должно содержать минимум 2 символа',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/lines?error=Название линии должно содержать минимум 2 символа', status_code=status.HTTP_303_SEE_OTHER
         )
     if len(name) > 50:
         return RedirectResponse(
-            url='/lines?error=Название линии не должно превышать 50 символов',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/lines?error=Название линии не должно превышать 50 символов', status_code=status.HTTP_303_SEE_OTHER
         )
 
     # Проверка существования цеха.
     workshop = await workshop_crud.get(db, workshop_id)
     if not workshop:
-        return RedirectResponse(
-            url='/lines?error=Выбранный цех не найден',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/lines?error=Выбранный цех не найден', status_code=status.HTTP_303_SEE_OTHER)
 
     # Проверка уникальности названия линии (глобально)
     existing = await line_crud.get_by_name(db, name)
     if existing:
         return RedirectResponse(
-            url=f'/lines?error=Линия с названием "{name}" уже существует',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/lines?error=Линия с названием "{name}" уже существует', status_code=status.HTTP_303_SEE_OTHER
         )
 
     # Создать линию.
@@ -100,55 +92,46 @@ async def line_create(
     await line_crud.create(db, line_data)
 
     return RedirectResponse(
-        url=f'/lines?success=Линия "{name}" успешно добавлена',
-        status_code=status.HTTP_303_SEE_OTHER
+        url=f'/lines?success=Линия "{name}" успешно добавлена', status_code=status.HTTP_303_SEE_OTHER
     )
+
 
 @router.post('/lines/{line_id}')
 async def line_update(
-        line_id: UUID,
-        request: Request,
-        name: str = Form(...),
-        workshop_id: UUID = Form(...),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    line_id: UUID,
+    request: Request,
+    name: str = Form(...),
+    workshop_id: UUID = Form(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Редактирование линии"""
     # Проверка её существования.
     line = await line_crud.get(db, line_id)
     if not line:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail='Линия не найдена'
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Линия не найдена')
 
     # Валидация
     name = name.strip()
     if len(name) < 2:
         return RedirectResponse(
-            url='/lines?error=Название линии должно содержать минимум 2 символа',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/lines?error=Название линии должно содержать минимум 2 символа', status_code=status.HTTP_303_SEE_OTHER
         )
 
     if len(name) > 50:
         return RedirectResponse(
-            url='/lines?error=Название линии не должно превышать 50 символов',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/lines?error=Название линии не должно превышать 50 символов', status_code=status.HTTP_303_SEE_OTHER
         )
 
     workshop = await workshop_crud.get(db, workshop_id)
     if not workshop:
-        return RedirectResponse(
-            url='/lines?error=Выбранный цех не найден',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/lines?error=Выбранный цех не найден', status_code=status.HTTP_303_SEE_OTHER)
 
     # Проверка уникальности
     existing = await line_crud.get_by_name(db, name)
     if existing:
         return RedirectResponse(
-            url=f'/lines?error=Линия с названием "{name}" уже существует',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/lines?error=Линия с названием "{name}" уже существует', status_code=status.HTTP_303_SEE_OTHER
         )
 
     # Обновление
@@ -156,30 +139,21 @@ async def line_update(
     await line_crud.update(db, line_id, line_data)
 
     logger.info(
-        f'Линия {line_id} была обновлена пользователем {current_user}. '
-        f'Новое название: {name}, цех: {workshop.name}'
+        f'Линия {line_id} была обновлена пользователем {current_user}. Новое название: {name}, цех: {workshop.name}'
     )
 
-    return RedirectResponse(
-        url=f'/lines?success=Линия {name} успешно обновлена',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(url=f'/lines?success=Линия {name} успешно обновлена', status_code=status.HTTP_303_SEE_OTHER)
+
 
 @router.post('/lines/{line_id}/delete')
 async def line_delete(
-        line_id: UUID,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    line_id: UUID, request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Удалить линию"""
     # Проверка существования
     line = await line_crud.get(db, line_id)
     if not line:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f'Линия с id {line_id} не найдена'
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f'Линия с id {line_id} не найдена')
 
     # Логирование
     workshop = await workshop_crud.get(db, line.workshop_id)
@@ -189,17 +163,10 @@ async def line_delete(
     success = await line_crud.delete(db, line_id)
 
     if success:
-        logger.info(
-            f'Линия {line.name} из цеха {workshop_name} '
-            f'удалена пользователем {current_user.login}'
-        )
+        logger.info(f'Линия {line.name} из цеха {workshop_name} удалена пользователем {current_user.login}')
         return RedirectResponse(
-            url=f'/lines?success=Линия {line.name} успешно удалена',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/lines?success=Линия {line.name} успешно удалена', status_code=status.HTTP_303_SEE_OTHER
         )
 
     else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail='Ошибка при удалении линии'
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Ошибка при удалении линии')

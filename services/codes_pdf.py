@@ -42,7 +42,9 @@ def _render_page(code: str, module_dots: int, dpi: int) -> Image.Image:
 
     try:
         dm_img = render_datamatrix_image(
-            code, module_px=max(1, int(module_dots)), quiet_zone=DM_QUIET_ZONE,
+            code,
+            module_px=max(1, int(module_dots)),
+            quiet_zone=DM_QUIET_ZONE,
         )
     except Exception as e:  # noqa: BLE001 - не роняем весь PDF из-за одного кода
         logger.warning('DataMatrix не отрисован для PDF (%s): %s', code[:20], e)
@@ -81,6 +83,10 @@ def build_codes_pdf(
     buf = io.BytesIO()
     first, rest = pages[0], pages[1:]
     first.save(
-        buf, format='PDF', save_all=True, append_images=rest, resolution=float(dpi),
+        buf,
+        format='PDF',
+        save_all=True,
+        append_images=rest,
+        resolution=float(dpi),
     )
     return buf.getvalue()

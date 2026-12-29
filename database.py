@@ -22,18 +22,15 @@ logger = logging.getLogger(__name__)
 # Имена оставлены для обратной совместимости (значения — из config.py).
 engine = create_async_engine(DATABASE_URL)
 
-AsyncSessionLocal = async_sessionmaker(
-    bind=engine,
-    class_=AsyncSession,
-    expire_on_commit=False,
-    autoflush=False
-)
+AsyncSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False, autoflush=False)
 
 Base = declarative_base()
+
 
 async def get_db():
     async with AsyncSessionLocal() as session:
         yield session
+
 
 async def init_db(_engine):
     from models import Role, User
@@ -47,15 +44,13 @@ async def init_db(_engine):
             roles = [
                 {'name': 'admin', 'description': 'Администратор', 'is_admin': True, 'is_editor': True},
                 {'name': 'editor', 'description': 'Редактор', 'is_admin': False, 'is_editor': True},
-                {'name': 'user', 'description': 'Пользователь', 'is_admin': False, 'is_editor': False}
+                {'name': 'user', 'description': 'Пользователь', 'is_admin': False, 'is_editor': False},
             ]
 
             created_roles = {}
 
             for role_data in roles:
-                result = await session.execute(
-                    select(Role).where(Role.name == role_data['name'])
-                )
+                result = await session.execute(select(Role).where(Role.name == role_data['name']))
                 existing_role = result.scalar_one_or_none()
 
                 if existing_role is None:
@@ -71,9 +66,7 @@ async def init_db(_engine):
             admin_password = ADMIN_PASSWORD
             admin_email = ADMIN_EMAIL
 
-            result = await session.execute(
-                select(User).where(User.login == admin_login)
-            )
+            result = await session.execute(select(User).where(User.login == admin_login))
             existing_admin = result.scalar_one_or_none()
 
             if not existing_admin:
@@ -84,7 +77,7 @@ async def init_db(_engine):
                     email=admin_email,
                     password=hashed_password,
                     role_id=created_roles['admin'].id,
-                    is_active=True
+                    is_active=True,
                 )
                 session.add(admin_user)
                 await session.flush()
@@ -101,7 +94,5 @@ async def init_db(_engine):
                         'Немедленно смените пароль после первого входа в систему!'
                     )
             else:
-                logger.info(
-                    f'Администратор с логином "{admin_login}" уже существует (ID: {existing_admin.id})'
-                )
+                logger.info(f'Администратор с логином "{admin_login}" уже существует (ID: {existing_admin.id})')
             await session.commit()

@@ -66,7 +66,11 @@ MAX_CODES_PDF_DOWNLOAD = 5_000
 
 
 def ensure_codes_amount(
-        amount: int, *, limit: int, kind: str, hint: str = '',
+    amount: int,
+    *,
+    limit: int,
+    kind: str,
+    hint: str = '',
 ) -> None:
     """Проверить, что запрошенное число кодов не превышает лимит выгрузки.
 
@@ -75,10 +79,7 @@ def ensure_codes_amount(
     """
     if amount <= limit:
         return
-    message = (
-        f'За один раз можно выгрузить не более {limit} кодов в {kind} '
-        f'(запрошено {amount})'
-    )
+    message = f'За один раз можно выгрузить не более {limit} кодов в {kind} (запрошено {amount})'
     if hint:
         message = f'{message}. {hint}'
     raise HTTPException(status_code=400, detail=message)
@@ -103,7 +104,12 @@ def _prune_codes_cache() -> None:
 
 
 def store_codes_for_print(
-        codes, *, user_id, product_id, template_id, first_box,
+    codes,
+    *,
+    user_id,
+    product_id,
+    template_id,
+    first_box,
 ) -> str:
     """Запомнить коды, выданные сервисом для .txt; вернуть токен выдачи."""
     _prune_codes_cache()
@@ -120,7 +126,13 @@ def store_codes_for_print(
 
 
 def take_codes_for_print(
-        token, *, user_id, product_id, template_id, first_box, amount,
+    token,
+    *,
+    user_id,
+    product_id,
+    template_id,
+    first_box,
+    amount,
 ) -> Optional[list]:
     """Взять коды из выдачи .txt (однократно), если они подходят к печати.
 
@@ -148,18 +160,14 @@ def take_codes_for_print(
 
 # ─── ЭНДПОИНТЫ ───────────────────────────────────────────────────────────────
 
+
 @router.get('/printing', response_class=HTMLResponse)
 async def printing_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Страница печати этикеток"""
     workshop_access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == current_user.id, WorkshopUser.is_active.is_(True))
     )
     user_workshops = workshop_access.scalars().all()
 
@@ -170,8 +178,8 @@ async def printing_page(
                 'request': request,
                 'user': current_user,
                 'has_access': False,
-                'error': 'У вас нет доступа к цехам. Обратитесь к администратору.'
-            }
+                'error': 'У вас нет доступа к цехам. Обратитесь к администратору.',
+            },
         )
 
     workshop_ids = [wu.workshop_id for wu in user_workshops]
@@ -198,8 +206,8 @@ async def printing_page(
     is_admin = current_user.role.is_admin
     user_jobs = await (
         print_job_crud.get_all_user_jobs(db)
-        if is_admin else
-        print_job_crud.get_user_jobs(db, current_user.id, limit=15)
+        if is_admin
+        else print_job_crud.get_user_jobs(db, current_user.id, limit=15)
     )
 
     return templates.TemplateResponse(
@@ -213,26 +221,26 @@ async def printing_page(
             'search_query': request.query_params.get('search', ''),
             'success': request.query_params.get('success'),
             'error': request.query_params.get('error'),
-        }
+        },
     )
 
 
 @router.post('/printing/start')
 async def start_printing(
-        request: Request,
-        product_id: UUID = Form(...),
-        template_id: UUID = Form(...),
-        printer_id: UUID = Form(...),
-        batch_number: str = Form(...),
-        marking_date: date = Form(...),
-        first_box: int = Form(...),
-        last_box: int = Form(...),
-        gtin: str = Form(''),
-        gtin_unit: str = Form(''),
-        article: str = Form(''),
-        codes_token: str = Form(''),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+    request: Request,
+    product_id: UUID = Form(...),
+    template_id: UUID = Form(...),
+    printer_id: UUID = Form(...),
+    batch_number: str = Form(...),
+    marking_date: date = Form(...),
+    first_box: int = Form(...),
+    last_box: int = Form(...),
+    gtin: str = Form(''),
+    gtin_unit: str = Form(''),
+    article: str = Form(''),
+    codes_token: str = Form(''),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Запуск реальной печати этикеток."""
     if first_box > last_box:
@@ -244,10 +252,7 @@ async def start_printing(
 
     # Проверяем доступ пользователя к запрошенному принтеру
     workshop_access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == current_user.id, WorkshopUser.is_active.is_(True))
     )
     user_workshops = workshop_access.scalars().all()
     if not user_workshops:
@@ -257,18 +262,12 @@ async def start_printing(
     line_ids = [wu.line_id for wu in user_workshops if wu.line_id]
 
     # Проверяем, есть ли у пользователя доступ «Все цеха»
-    workshops_result = await db.execute(
-        select(Workshop).where(Workshop.id.in_(workshop_ids))
-    )
+    workshops_result = await db.execute(select(Workshop).where(Workshop.id.in_(workshop_ids)))
     workshops = workshops_result.scalars().all()
     has_all_workshops = any(w.name == 'Все цеха' for w in workshops)
 
     # Проверяем, что выбранный принтер доступен пользователю
-    printer_access_query = (
-        select(Printer)
-        .join(Line, Printer.line_id == Line.id)
-        .where(Printer.id == printer_id)
-    )
+    printer_access_query = select(Printer).join(Line, Printer.line_id == Line.id).where(Printer.id == printer_id)
     if not has_all_workshops:
         if line_ids:
             printer_access_query = printer_access_query.where(Line.id.in_(line_ids))
@@ -365,7 +364,8 @@ async def start_printing(
         if datamatrix_codes is not None:
             logger.info(
                 'Печать по кодам из скачанного .txt: %d кодов (партия %s)',
-                len(datamatrix_codes), batch_number,
+                len(datamatrix_codes),
+                batch_number,
             )
         else:
             try:
@@ -402,9 +402,11 @@ async def start_printing(
                 status_code=status.HTTP_303_SEE_OTHER,
             )
         logger.info(
-            'Шаблон %s требует DataMatrix: получено %d кодов по UUID %s '
-            '(партия %s)',
-            template.name, len(datamatrix_codes), external_uuid, batch_number,
+            'Шаблон %s требует DataMatrix: получено %d кодов по UUID %s (партия %s)',
+            template.name,
+            len(datamatrix_codes),
+            external_uuid,
+            batch_number,
         )
 
     print_job_data = PrintJobCreate(
@@ -418,7 +420,7 @@ async def start_printing(
         last_box=last_box,
         boxes_count=boxes_count,
         expiration_date=expiration_date,
-        status='pending'
+        status='pending',
     )
     print_job = await print_job_crud.create(db, print_job_data)
 
@@ -457,10 +459,7 @@ async def start_printing(
             job.error_message = 'Очередь печати не инициализирована'
             job.task_payload = None
             await db.commit()
-        raise HTTPException(
-            status_code=503,
-            detail="Очередь печати не инициализирована"
-        )
+        raise HTTPException(status_code=503, detail="Очередь печати не инициализирована")
 
     await printer_queue.enqueue(print_task)
     status_msg = f"Задание добавлено в очередь печати (принтер: {printer.name})"
@@ -471,18 +470,15 @@ async def start_printing(
         f"партия={batch_number}, коробки={first_box}–{last_box} ({boxes_count} шт.)"
     )
 
-    return RedirectResponse(
-        url=f'/printing?success={status_msg}',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(url=f'/printing?success={status_msg}', status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post('/api/printing/jobs/{job_id}/stop')
 async def stop_print_job(
-        request: Request,
-        job_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+    request: Request,
+    job_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     job = await print_job_crud.get(db, job_id)
     if not job:
@@ -493,47 +489,40 @@ async def stop_print_job(
         raise HTTPException(status_code=403, detail="Нет доступа к этому заданию")
 
     if job.status not in ('pending', 'processing'):
-        return JSONResponse({
-            "success": False,
-            "message": f"Задание уже завершено со статусом '{job.status}'"
-        })
+        return JSONResponse({"success": False, "message": f"Задание уже завершено со статусом '{job.status}'"})
 
     printer_queue = request.app.state.printer_queue
 
     # Пробуем отменить через очередь
     if printer_queue and await printer_queue.cancel_task(job_id):
-        return JSONResponse({
-            "success": True,
-            "message": "Команда остановки отправлена в очередь. Задание будет остановлено после текущей этикетки."
-        })
+        return JSONResponse(
+            {
+                "success": True,
+                "message": "Команда остановки отправлена в очередь. Задание будет остановлено после текущей этикетки.",
+            }
+        )
 
     # Если задание не нашлось в очереди — обновляем БД напрямую
     job.status = 'cancelled'
     job.error_message = 'Остановлено оператором'
     job.task_payload = None
     await db.commit()
-    return JSONResponse({
-        "success": True,
-        "message": "Задание остановлено (обновление БД)."
-    })
+    return JSONResponse({"success": True, "message": "Задание остановлено (обновление БД)."})
 
 
 @router.get('/api/printing/jobs/user')
 async def get_user_print_jobs(
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user_optional)
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user_optional)
 ):
     """Последние задания пользователя для обновления статуса."""
     if current_user is None:
-        return {
-            "jobs": []
-        }
+        return {"jobs": []}
 
     is_admin = current_user.role.is_admin
     jobs = await (
         print_job_crud.get_all_user_jobs(db)
-        if is_admin else
-        print_job_crud.get_user_jobs(db, current_user.id, limit=20)
+        if is_admin
+        else print_job_crud.get_user_jobs(db, current_user.id, limit=20)
     )
 
     return {
@@ -541,11 +530,7 @@ async def get_user_print_jobs(
             {
                 "id": str(job.id),
                 "status": job.status,
-                "product_name": (
-                    job.product.name
-                    if job.product
-                    else (job.source_file or "Печать из файла")
-                ),
+                "product_name": (job.product.name if job.product else (job.source_file or "Печать из файла")),
                 "batch_number": job.batch_number,
                 "boxes_count": job.boxes_count,
                 "printed_count": job.printed_count,
@@ -562,8 +547,7 @@ async def get_user_print_jobs(
 
 @router.get('/api/printing/jobs/active')
 async def get_active_print_jobs(
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user_optional)
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user_optional)
 ):
     if current_user is None:
         raise HTTPException(status_code=403, detail="Доступ запрещён")
@@ -578,10 +562,7 @@ async def get_active_print_jobs(
             {
                 "id": str(job.id),
                 "user_login": job.user.login if job.user else "Неизвестно",
-                "product_name": (
-                    job.product.name if job.product
-                    else (job.source_file or "Печать из файла")
-                ),
+                "product_name": (job.product.name if job.product else (job.source_file or "Печать из файла")),
                 "printer_name": job.printer.name if job.printer else "Неизвестно",
                 "batch_number": job.batch_number,
                 "status": job.status,
@@ -598,11 +579,11 @@ async def get_active_print_jobs(
 
 @router.get('/printing/history', response_class=HTMLResponse)
 async def printing_history(
-        request: Request,
-        page: int = Query(1, ge=1),
-        user_id: Optional[str] = Query(None),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    request: Request,
+    page: int = Query(1, ge=1),
+    user_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """История заданий печати с пагинацией.
 
@@ -626,35 +607,40 @@ async def printing_history(
 
     base_filter = [PrintJob.user_id == filter_user_id] if filter_user_id else []
 
-    total_count = (await db.execute(
-        select(func.count(PrintJob.id)).where(*base_filter)
-    )).scalar()
+    total_count = (await db.execute(select(func.count(PrintJob.id)).where(*base_filter))).scalar()
 
     total_pages = (total_count + PAGE_SIZE - 1) // PAGE_SIZE
     page = max(1, min(page, total_pages)) if total_pages > 0 else 1
     offset = (page - 1) * PAGE_SIZE
 
-    jobs = (await db.execute(
-        select(PrintJob)
-        .where(*base_filter)
-        .order_by(PrintJob.created_at.desc())
-        .offset(offset).limit(PAGE_SIZE)
-    )).scalars().all()
+    jobs = (
+        (
+            await db.execute(
+                select(PrintJob)
+                .where(*base_filter)
+                .order_by(PrintJob.created_at.desc())
+                .offset(offset)
+                .limit(PAGE_SIZE)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     # Сводка по отфильтрованным заданиям.
-    total_jobs, total_boxes = (await db.execute(
-        select(
-            func.count(PrintJob.id),
-            func.coalesce(func.sum(PrintJob.boxes_count), 0),
-        ).where(*base_filter)
-    )).one()
+    total_jobs, total_boxes = (
+        await db.execute(
+            select(
+                func.count(PrintJob.id),
+                func.coalesce(func.sum(PrintJob.boxes_count), 0),
+            ).where(*base_filter)
+        )
+    ).one()
 
     # Список пользователей для фильтра (только для администратора).
     users = []
     if is_admin:
-        users = (await db.execute(
-            select(User).order_by(User.login)
-        )).scalars().all()
+        users = (await db.execute(select(User).order_by(User.login))).scalars().all()
 
     return templates.TemplateResponse(
         'print_jobs_history.html',
@@ -671,22 +657,17 @@ async def printing_history(
             'total_pages': total_pages,
             'total_count': total_count,
             'page_size': PAGE_SIZE,
-        }
+        },
     )
 
 
 @router.get('/api/printing/template/{product_id}')
 async def get_active_template_for_product(
-        product_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    product_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Активный шаблон для продукта с информацией о принтере."""
     workshop_access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == current_user.id, WorkshopUser.is_active.is_(True))
     )
     user_workshops = workshop_access.scalars().all()
     if not user_workshops:
@@ -702,16 +683,18 @@ async def get_active_template_for_product(
         printer_query = printer_query.where(Line.workshop_id.in_(workshop_ids))
     printer_ids = (await db.execute(printer_query)).scalars().all()
 
-    template = (await db.execute(
-        select(CodeTemplate)
-        .options(selectinload(CodeTemplate.printer))
-        .where(
-            CodeTemplate.product_id == product_id,
-            CodeTemplate.printer_id.in_(printer_ids),
-            CodeTemplate.is_active.is_(True)
+    template = (
+        await db.execute(
+            select(CodeTemplate)
+            .options(selectinload(CodeTemplate.printer))
+            .where(
+                CodeTemplate.product_id == product_id,
+                CodeTemplate.printer_id.in_(printer_ids),
+                CodeTemplate.is_active.is_(True),
+            )
+            .limit(1)
         )
-        .limit(1)
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
 
     if not template:
         return {"template": None, "message": "Нет активного шаблона для продукта"}
@@ -723,8 +706,7 @@ async def get_active_template_for_product(
             "printer_id": str(template.printer_id),
             "printer_name": template.printer.name if template.printer else "Неизвестный принтер",
             "printer_ip": (
-                f"{template.printer.ip_address}:{template.printer.port_address}"
-                if template.printer else ""
+                f"{template.printer.ip_address}:{template.printer.port_address}" if template.printer else ""
             ),
             "print_code": template.print_code,
             "uip_include_batch": bool(template.uip_include_batch),
@@ -732,17 +714,13 @@ async def get_active_template_for_product(
         }
     }
 
+
 @router.get('/api/printing/printers')
 async def get_available_printers(
-        product_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    product_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     workshop_access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == current_user.id, WorkshopUser.is_active.is_(True))
     )
     user_workshops = workshop_access.scalars().all()
     if not user_workshops:
@@ -751,17 +729,11 @@ async def get_available_printers(
     workshop_ids = [wu.workshop_id for wu in user_workshops]
     line_ids = [wu.line_id for wu in user_workshops if wu.line_id]
 
-    workshops_result = await db.execute(
-        select(Workshop).where(Workshop.id.in_(workshop_ids))
-    )
+    workshops_result = await db.execute(select(Workshop).where(Workshop.id.in_(workshop_ids)))
     workshops = workshops_result.scalars().all()
     has_all_workshops = any(w.name == 'Все цеха' for w in workshops)
 
-    printer_query = (
-        select(Printer)
-        .options(selectinload(Printer.line))
-        .join(Line, Printer.line_id == Line.id)
-    )
+    printer_query = select(Printer).options(selectinload(Printer.line)).join(Line, Printer.line_id == Line.id)
 
     if not has_all_workshops:
         if line_ids:
@@ -786,11 +758,10 @@ async def get_available_printers(
         ]
     }
 
+
 @router.get('/api/printing/printers/{printer_id}/status')
 async def get_printer_availability(
-        printer_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    printer_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Проверка доступности принтера перед постановкой задания.
 
@@ -799,10 +770,7 @@ async def get_printer_availability(
     запрашивать коды у внешнего сервиса.
     """
     workshop_access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == current_user.id, WorkshopUser.is_active.is_(True))
     )
     user_workshops = workshop_access.scalars().all()
     if not user_workshops:
@@ -811,17 +779,11 @@ async def get_printer_availability(
     workshop_ids = [wu.workshop_id for wu in user_workshops]
     line_ids = [wu.line_id for wu in user_workshops if wu.line_id]
 
-    workshops_result = await db.execute(
-        select(Workshop).where(Workshop.id.in_(workshop_ids))
-    )
+    workshops_result = await db.execute(select(Workshop).where(Workshop.id.in_(workshop_ids)))
     workshops = workshops_result.scalars().all()
     has_all_workshops = any(w.name == 'Все цеха' for w in workshops)
 
-    printer_query = (
-        select(Printer)
-        .join(Line, Printer.line_id == Line.id)
-        .where(Printer.id == printer_id)
-    )
+    printer_query = select(Printer).join(Line, Printer.line_id == Line.id).where(Printer.id == printer_id)
     if not has_all_workshops:
         if line_ids:
             printer_query = printer_query.where(Line.id.in_(line_ids))
@@ -843,25 +805,23 @@ async def get_printer_availability(
         'ok': is_available,
         'printer_id': str(printer.id),
         'printer_name': printer.name,
-        'message': '' if is_available else printer_unavailable_message(
-            printer.name, status_result,
+        'message': ''
+        if is_available
+        else printer_unavailable_message(
+            printer.name,
+            status_result,
         ),
     }
 
 
 @router.get('/api/printing/templates')
 async def get_templates_for_product(
-        product_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    product_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Получить список активных шаблонов для продукта."""
     # Проверка доступа пользователя к цехам
     workshop_access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == current_user.id, WorkshopUser.is_active.is_(True))
     )
     user_workshops = workshop_access.scalars().all()
     if not user_workshops:
@@ -889,10 +849,7 @@ async def get_templates_for_product(
     templates_query = (
         select(CodeTemplate)
         .options(selectinload(CodeTemplate.printer))
-        .where(
-            CodeTemplate.product_id == product_id,
-            CodeTemplate.is_active.is_(True)
-        )
+        .where(CodeTemplate.product_id == product_id, CodeTemplate.is_active.is_(True))
         .order_by(CodeTemplate.name)
     )
 
@@ -924,15 +881,17 @@ async def get_templates_for_product(
 
 @router.get('/api/printing/uip-status')
 async def get_uip_status(
-        product_id: UUID,
-        template_id: Optional[UUID] = Query(
-            None, description='Шаблон; если не задан — активный шаблон продукта',
-        ),
-        marking_date: Optional[date] = Query(
-            None, description='Дата маркировки (YYYY-MM-DD); по умолчанию сегодня',
-        ),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+    product_id: UUID,
+    template_id: Optional[UUID] = Query(
+        None,
+        description='Шаблон; если не задан — активный шаблон продукта',
+    ),
+    marking_date: Optional[date] = Query(
+        None,
+        description='Дата маркировки (YYYY-MM-DD); по умолчанию сегодня',
+    ),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Статус УИП продукта в сервисе маркировки для бейджа в предпросмотре.
 
@@ -948,15 +907,17 @@ async def get_uip_status(
     if template_id:
         template = await db.get(CodeTemplate, template_id)
     if template is None:
-        template = (await db.execute(
-            select(CodeTemplate)
-            .where(
-                CodeTemplate.product_id == product_id,
-                CodeTemplate.is_active.is_(True),
+        template = (
+            await db.execute(
+                select(CodeTemplate)
+                .where(
+                    CodeTemplate.product_id == product_id,
+                    CodeTemplate.is_active.is_(True),
+                )
+                .order_by(desc(CodeTemplate.created_at))
+                .limit(1)
             )
-            .order_by(desc(CodeTemplate.created_at))
-            .limit(1)
-        )).scalar_one_or_none()
+        ).scalar_one_or_none()
 
     if template is None or '{UIP}' not in (template.print_code or ''):
         return {'applies': False}
@@ -984,14 +945,14 @@ async def get_uip_status(
 
 
 async def _load_codes_for_download(
-        db: AsyncSession,
-        product_id: UUID,
-        *,
-        amount: int,
-        template_id: Optional[UUID],
-        current_user: User,
-        marking_date: Optional[date] = None,
-        first_box: int = 1,
+    db: AsyncSession,
+    product_id: UUID,
+    *,
+    amount: int,
+    template_id: Optional[UUID],
+    current_user: User,
+    marking_date: Optional[date] = None,
+    first_box: int = 1,
 ):
     """Общая часть выгрузок кодов: доступ, шаблон и сами коды DataMatrix.
 
@@ -1021,12 +982,8 @@ async def _load_codes_for_download(
 
     workshop_ids = [wu.workshop_id for wu in user_workshops]
     line_ids = [wu.line_id for wu in user_workshops if wu.line_id]
-    workshops_result = await db.execute(
-        select(Workshop).where(Workshop.id.in_(workshop_ids))
-    )
-    has_all_workshops = any(
-        w.name == 'Все цеха' for w in workshops_result.scalars().all()
-    )
+    workshops_result = await db.execute(select(Workshop).where(Workshop.id.in_(workshop_ids)))
+    has_all_workshops = any(w.name == 'Все цеха' for w in workshops_result.scalars().all())
 
     printer_query = select(Printer.id).join(Line, Printer.line_id == Line.id)
     if not has_all_workshops:
@@ -1043,37 +1000,43 @@ async def _load_codes_for_download(
     # на доступном принтере.
     template = None
     if template_id:
-        template = (await db.execute(
-            select(CodeTemplate)
-            .options(selectinload(CodeTemplate.printer))
-            .where(CodeTemplate.id == template_id)
-        )).scalar_one_or_none()
+        template = (
+            await db.execute(
+                select(CodeTemplate).options(selectinload(CodeTemplate.printer)).where(CodeTemplate.id == template_id)
+            )
+        ).scalar_one_or_none()
         if template and template.product_id != product_id:
             template = None
     if template is None:
-        template = (await db.execute(
-            select(CodeTemplate)
-            .options(selectinload(CodeTemplate.printer))
-            .where(
-                CodeTemplate.product_id == product_id,
-                CodeTemplate.is_active.is_(True),
-                CodeTemplate.printer_id.in_(accessible_printer_ids),
+        template = (
+            await db.execute(
+                select(CodeTemplate)
+                .options(selectinload(CodeTemplate.printer))
+                .where(
+                    CodeTemplate.product_id == product_id,
+                    CodeTemplate.is_active.is_(True),
+                    CodeTemplate.printer_id.in_(accessible_printer_ids),
+                )
+                .order_by(desc(CodeTemplate.created_at))
+                .limit(1)
             )
-            .order_by(desc(CodeTemplate.created_at))
-            .limit(1)
-        )).scalar_one_or_none()
+        ).scalar_one_or_none()
     if template is None:
         raise HTTPException(status_code=403, detail='Продукт недоступен для печати')
 
     # Шаблон с {UIP}: код собирается локально, внешний сервис кодов не нужен.
     if '{UIP}' in (template.print_code or ''):
-        return product, template, build_uip_codes(
-            gtin=product.gtin or '',
-            gtin_unit=product.gtin_unit or '',
-            article=product.article or '',
-            marking_date=marking_date or date.today(),
-            amount=amount,
-            first_box=first_box,
+        return (
+            product,
+            template,
+            build_uip_codes(
+                gtin=product.gtin or '',
+                gtin_unit=product.gtin_unit or '',
+                article=product.article or '',
+                marking_date=marking_date or date.today(),
+                amount=amount,
+                first_box=first_box,
+            ),
         )
 
     external_uuid = (product.external_uuid or '').strip()
@@ -1085,7 +1048,8 @@ async def _load_codes_for_download(
 
     try:
         codes = await fetch_datamatrix_codes_by_uuid(
-            external_uuid=external_uuid, amount_codes=amount,
+            external_uuid=external_uuid,
+            amount_codes=amount,
         )
     except DatamatrixServiceError as e:
         raise HTTPException(status_code=502, detail=str(e))
@@ -1105,19 +1069,23 @@ async def _load_codes_for_download(
 
 @router.get('/api/printing/codes/pdf')
 async def download_codes_pdf(
-        product_id: UUID,
-        amount: int = Query(1, ge=1, description='Сколько кодов выгрузить'),
-        template_id: Optional[UUID] = Query(
-            None, description='Шаблон, по которому определяется размер DataMatrix',
-        ),
-        marking_date: Optional[date] = Query(
-            None, description='Дата маркировки для кодов {UIP} (YYYY-MM-DD)',
-        ),
-        first_box: int = Query(
-            1, ge=1, description='Номер первой коробки для кодов {UIP}',
-        ),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+    product_id: UUID,
+    amount: int = Query(1, ge=1, description='Сколько кодов выгрузить'),
+    template_id: Optional[UUID] = Query(
+        None,
+        description='Шаблон, по которому определяется размер DataMatrix',
+    ),
+    marking_date: Optional[date] = Query(
+        None,
+        description='Дата маркировки для кодов {UIP} (YYYY-MM-DD)',
+    ),
+    first_box: int = Query(
+        1,
+        ge=1,
+        description='Номер первой коробки для кодов {UIP}',
+    ),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Скачать DataMatrix-коды продукта в PDF.
 
@@ -1130,14 +1098,15 @@ async def download_codes_pdf(
         amount,
         limit=MAX_CODES_PDF_DOWNLOAD,
         kind='PDF',
-        hint=(
-            'Для больших партий выгружайте коды в TXT — там нет постраничной '
-            'отрисовки'
-        ),
+        hint=('Для больших партий выгружайте коды в TXT — там нет постраничной отрисовки'),
     )
     product, template, codes = await _load_codes_for_download(
-        db, product_id, amount=amount, template_id=template_id,
-        current_user=current_user, marking_date=marking_date,
+        db,
+        product_id,
+        amount=amount,
+        template_id=template_id,
+        current_user=current_user,
+        marking_date=marking_date,
         first_box=first_box,
     )
 
@@ -1149,7 +1118,8 @@ async def download_codes_pdf(
 
     try:
         pdf_bytes = await asyncio.to_thread(
-            build_codes_pdf, codes,
+            build_codes_pdf,
+            codes,
             module_dots=module_dots,
             dpi=dpi,
             product_name=product.name,
@@ -1158,14 +1128,17 @@ async def download_codes_pdf(
     except Exception as e:
         logger.exception('Ошибка формирования PDF с кодами')
         raise HTTPException(
-            status_code=500, detail=f'Не удалось сформировать PDF: {e}',
+            status_code=500,
+            detail=f'Не удалось сформировать PDF: {e}',
         )
 
     safe_article = (product.article or 'product').replace(' ', '_')
     filename = f'codes_{safe_article}_{len(codes)}.pdf'
     logger.info(
         'Сформирован PDF с %d кодами DataMatrix (%s) пользователем %s',
-        len(codes), filename, current_user.login,
+        len(codes),
+        filename,
+        current_user.login,
     )
     return Response(
         content=pdf_bytes,
@@ -1179,19 +1152,23 @@ async def download_codes_pdf(
 
 @router.get('/api/printing/codes/txt')
 async def download_codes_txt(
-        product_id: UUID,
-        amount: int = Query(1, ge=1, description='Сколько кодов выгрузить'),
-        template_id: Optional[UUID] = Query(
-            None, description='Шаблон, к которому привязан продукт',
-        ),
-        marking_date: Optional[date] = Query(
-            None, description='Дата маркировки для кодов {UIP} (YYYY-MM-DD)',
-        ),
-        first_box: int = Query(
-            1, ge=1, description='Номер первой коробки для кодов {UIP}',
-        ),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+    product_id: UUID,
+    amount: int = Query(1, ge=1, description='Сколько кодов выгрузить'),
+    template_id: Optional[UUID] = Query(
+        None,
+        description='Шаблон, к которому привязан продукт',
+    ),
+    marking_date: Optional[date] = Query(
+        None,
+        description='Дата маркировки для кодов {UIP} (YYYY-MM-DD)',
+    ),
+    first_box: int = Query(
+        1,
+        ge=1,
+        description='Номер первой коробки для кодов {UIP}',
+    ),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Скачать DataMatrix-коды продукта в текстовый файл.
 
@@ -1201,11 +1178,17 @@ async def download_codes_txt(
     DataMatrix-этикеток.
     """
     ensure_codes_amount(
-        amount, limit=MAX_CODES_TXT_DOWNLOAD, kind='TXT',
+        amount,
+        limit=MAX_CODES_TXT_DOWNLOAD,
+        kind='TXT',
     )
     product, template, codes = await _load_codes_for_download(
-        db, product_id, amount=amount, template_id=template_id,
-        current_user=current_user, marking_date=marking_date,
+        db,
+        product_id,
+        amount=amount,
+        template_id=template_id,
+        current_user=current_user,
+        marking_date=marking_date,
         first_box=first_box,
     )
 
@@ -1214,7 +1197,9 @@ async def download_codes_txt(
     filename = f'codes_{safe_article}_{len(codes)}.txt'
     logger.info(
         'Сформирован текстовый файл с %d кодами DataMatrix (%s) пользователем %s',
-        len(codes), filename, current_user.login,
+        len(codes),
+        filename,
+        current_user.login,
     )
 
     headers = {
@@ -1241,16 +1226,16 @@ async def download_codes_txt(
 
 
 async def _build_zpl_response(
-        db: AsyncSession,
-        product: Product,
-        *,
-        label_type: str,
-        batch_number: str,
-        marking_date: Optional[date],
-        first_box: int,
-        printer_id: Optional[UUID],
-        template_id: Optional[UUID] = None,
-        expiration_date: Optional[date] = None,
+    db: AsyncSession,
+    product: Product,
+    *,
+    label_type: str,
+    batch_number: str,
+    marking_date: Optional[date],
+    first_box: int,
+    printer_id: Optional[UUID],
+    template_id: Optional[UUID] = None,
+    expiration_date: Optional[date] = None,
 ) -> dict:
     """Сборка ответа с ZPL активного шаблона продукта.
 
@@ -1291,19 +1276,14 @@ async def _build_zpl_response(
         if template_id:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    'Активный шаблон с указанным template_id не найден '
-                    f'(назначение: {label_type})'
-                ),
+                detail=(f'Активный шаблон с указанным template_id не найден (назначение: {label_type})'),
             )
         raise HTTPException(
             status_code=404,
             detail=f'Активный шаблон для продукта не найден (назначение: {label_type})',
         )
 
-    expiration_date = expiration_date or (
-        marking_date + timedelta(days=product.date_expiration or 0)
-    )
+    expiration_date = expiration_date or (marking_date + timedelta(days=product.date_expiration or 0))
 
     zpl_code = build_product_zpl(
         template.print_code,
@@ -1317,7 +1297,10 @@ async def _build_zpl_response(
 
     logger.info(
         'Выдан ZPL: продукт=%s, шаблон=%s, партия=%s, коробка=%d',
-        product.name, template.name, batch_number, first_box,
+        product.name,
+        template.name,
+        batch_number,
+        first_box,
     )
 
     return {
@@ -1338,9 +1321,9 @@ async def _build_zpl_response(
 
 @router.get('/api/printing/templates-for-gtin')
 async def get_templates_by_gtin(
-        gtin: str = Query(..., description='GTIN групповой упаковки или единицы продукции'),
-        label_type: str = Query('group', description='Назначение: group или unit'),
-        db: AsyncSession = Depends(get_db),
+    gtin: str = Query(..., description='GTIN групповой упаковки или единицы продукции'),
+    label_type: str = Query('group', description='Назначение: group или unit'),
+    db: AsyncSession = Depends(get_db),
 ):
     """Публичный список активных шаблонов продукта по GTIN.
 
@@ -1363,16 +1346,22 @@ async def get_templates_by_gtin(
     if not product:
         raise HTTPException(status_code=404, detail='Продукт с таким GTIN не найден')
 
-    templates = (await db.execute(
-        select(CodeTemplate)
-        .options(selectinload(CodeTemplate.printer))
-        .where(
-            CodeTemplate.product_id == product.id,
-            CodeTemplate.is_active.is_(True),
-            CodeTemplate.label_type == normalized_type,
+    templates = (
+        (
+            await db.execute(
+                select(CodeTemplate)
+                .options(selectinload(CodeTemplate.printer))
+                .where(
+                    CodeTemplate.product_id == product.id,
+                    CodeTemplate.is_active.is_(True),
+                    CodeTemplate.label_type == normalized_type,
+                )
+                .order_by(desc(CodeTemplate.created_at), CodeTemplate.name)
+            )
         )
-        .order_by(desc(CodeTemplate.created_at), CodeTemplate.name)
-    )).scalars().all()
+        .scalars()
+        .all()
+    )
 
     return {
         'product_id': str(product.id),
@@ -1398,12 +1387,8 @@ def _template_list_item(template: CodeTemplate) -> dict:
         'id': str(template.id),
         'name': template.name,
         'printer_id': str(template.printer_id),
-        'printer_name': (
-            template.printer.name if template.printer else 'Неизвестный принтер'
-        ),
-        'created_at': (
-            template.created_at.isoformat() if template.created_at else None
-        ),
+        'printer_name': (template.printer.name if template.printer else 'Неизвестный принтер'),
+        'created_at': (template.created_at.isoformat() if template.created_at else None),
         # Для набора: шаблон должен содержать DataMatrix набора.
         'has_datamatrix_s': _has_set_datamatrix(template.print_code),
     }
@@ -1411,21 +1396,17 @@ def _template_list_item(template: CodeTemplate) -> dict:
 
 @router.get('/api/printing/zpl')
 async def get_zpl_by_gtin(
-        gtin: str = Query(..., description='GTIN групповой упаковки'),
-        batch_number: str = Query('01', description='Номер партии'),
-        marking_date: Optional[date] = Query(None, description='Дата маркировки (YYYY-MM-DD), по умолчанию — сегодня'),
-        expiration_date: Optional[date] = Query(
-            None,
-            description='Срок годности (YYYY-MM-DD); если не передан — marking_date + срок продукта',
-        ),
-        first_box: int = Query(1, ge=1, description='Номер первой коробки'),
-        printer_id: Optional[UUID] = Query(
-            None, description='id принтера, если у продукта несколько активных шаблонов'
-        ),
-        template_id: Optional[UUID] = Query(
-            None, description='id шаблона; имеет приоритет над printer_id'
-        ),
-        db: AsyncSession = Depends(get_db),
+    gtin: str = Query(..., description='GTIN групповой упаковки'),
+    batch_number: str = Query('01', description='Номер партии'),
+    marking_date: Optional[date] = Query(None, description='Дата маркировки (YYYY-MM-DD), по умолчанию — сегодня'),
+    expiration_date: Optional[date] = Query(
+        None,
+        description='Срок годности (YYYY-MM-DD); если не передан — marking_date + срок продукта',
+    ),
+    first_box: int = Query(1, ge=1, description='Номер первой коробки'),
+    printer_id: Optional[UUID] = Query(None, description='id принтера, если у продукта несколько активных шаблонов'),
+    template_id: Optional[UUID] = Query(None, description='id шаблона; имеет приоритет над printer_id'),
+    db: AsyncSession = Depends(get_db),
 ):
     """ZPL-код активного шаблона назначения `group` по GTIN групповой упаковки (публичный API).
 
@@ -1445,7 +1426,8 @@ async def get_zpl_by_gtin(
         raise HTTPException(status_code=404, detail='Продукт с таким GTIN не найден')
 
     return await _build_zpl_response(
-        db, product,
+        db,
+        product,
         label_type='group',
         batch_number=batch_number,
         marking_date=marking_date,
@@ -1458,21 +1440,17 @@ async def get_zpl_by_gtin(
 
 @router.get('/api/printing/zpl-unit')
 async def get_zpl_by_gtin_unit(
-        gtin_unit: str = Query(..., description='GTIN единицы продукции'),
-        batch_number: str = Query('01', description='Номер партии'),
-        marking_date: Optional[date] = Query(None, description='Дата маркировки (YYYY-MM-DD), по умолчанию — сегодня'),
-        expiration_date: Optional[date] = Query(
-            None,
-            description='Срок годности (YYYY-MM-DD); если не передан — marking_date + срок продукта',
-        ),
-        first_box: int = Query(1, ge=1, description='Номер первой коробки'),
-        printer_id: Optional[UUID] = Query(
-            None, description='id принтера, если у продукта несколько активных шаблонов'
-        ),
-        template_id: Optional[UUID] = Query(
-            None, description='id шаблона; имеет приоритет над printer_id'
-        ),
-        db: AsyncSession = Depends(get_db),
+    gtin_unit: str = Query(..., description='GTIN единицы продукции'),
+    batch_number: str = Query('01', description='Номер партии'),
+    marking_date: Optional[date] = Query(None, description='Дата маркировки (YYYY-MM-DD), по умолчанию — сегодня'),
+    expiration_date: Optional[date] = Query(
+        None,
+        description='Срок годности (YYYY-MM-DD); если не передан — marking_date + срок продукта',
+    ),
+    first_box: int = Query(1, ge=1, description='Номер первой коробки'),
+    printer_id: Optional[UUID] = Query(None, description='id принтера, если у продукта несколько активных шаблонов'),
+    template_id: Optional[UUID] = Query(None, description='id шаблона; имеет приоритет над printer_id'),
+    db: AsyncSession = Depends(get_db),
 ):
     """ZPL-код активного шаблона назначения `unit` по GTIN единицы продукции (публичный API).
 
@@ -1488,7 +1466,8 @@ async def get_zpl_by_gtin_unit(
         raise HTTPException(status_code=404, detail='Продукт с таким GTIN единицы продукции не найден')
 
     return await _build_zpl_response(
-        db, product,
+        db,
+        product,
         label_type='unit',
         batch_number=batch_number,
         marking_date=marking_date,

@@ -63,7 +63,9 @@ def test_failed_send_skips_reserved_batch_tail_and_does_not_repeat_it(monkeypatc
     queue = PrinterQueue(lambda: None)
     task = _task(boxes_count=5, batch_size=3)
     job = SimpleNamespace(
-        status='processing', printed_count=0, completed_at=None,
+        status='processing',
+        printed_count=0,
+        completed_at=None,
         task_payload=b'old',
     )
     db = _FakeDB(job)

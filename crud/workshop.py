@@ -15,8 +15,6 @@ class WorkshopCRUD(BaseCRUD[Workshop, WorkshopCreate, WorkshopUpdate]):
         """Получить по имени"""
         from sqlalchemy import select
 
-        result = await db.execute(
-            select(self.model).where(self.model.name == name)
-        )
+        result = await db.execute(select(self.model).where(self.model.name == name))
 
         return result.scalar_one_or_none()

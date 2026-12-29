@@ -26,6 +26,7 @@
 Формат ответа: JSON-объект с ключом `codes` (список строк) либо просто
 JSON-список строк.
 """
+
 import logging
 from typing import List
 
@@ -50,6 +51,7 @@ CODES_BY_UUID_PATH = '/codes/api/get_codes_for_printer_by_product_uuid/'
 
 class DatamatrixServiceError(Exception):
     """Ошибка обращения к внешнему сервису DataMatrix."""
+
     pass
 
 
@@ -81,10 +83,7 @@ async def fetch_datamatrix_codes(
     ответе поднимает DatamatrixServiceError с понятным сообщением.
     """
     if not DATAMATRIX_SERVICE_URL:
-        raise DatamatrixServiceError(
-            'Внешний сервис DataMatrix не настроен: укажите переменную '
-            'DATAMATRIX_SERVICE_URL'
-        )
+        raise DatamatrixServiceError('Внешний сервис DataMatrix не настроен: укажите переменную DATAMATRIX_SERVICE_URL')
 
     date_str = marking_date.isoformat() if hasattr(marking_date, 'isoformat') else str(marking_date)
     payload = {
@@ -102,24 +101,26 @@ async def fetch_datamatrix_codes(
 
     logger.info(
         'Запрос кодов DataMatrix: %s (партия %s, коробки %d–%d, %d шт.)',
-        DATAMATRIX_SERVICE_URL, batch_number, first_box, last_box, boxes_count,
+        DATAMATRIX_SERVICE_URL,
+        batch_number,
+        first_box,
+        last_box,
+        boxes_count,
     )
 
     try:
         async with httpx.AsyncClient(timeout=DATAMATRIX_SERVICE_TIMEOUT) as client:
             response = await client.post(
-                DATAMATRIX_SERVICE_URL, json=payload, headers=headers,
+                DATAMATRIX_SERVICE_URL,
+                json=payload,
+                headers=headers,
             )
             response.raise_for_status()
             data = response.json()
     except httpx.RequestError as e:
-        raise DatamatrixServiceError(
-            f'Не удалось связаться с сервисом DataMatrix: {e}'
-        ) from e
+        raise DatamatrixServiceError(f'Не удалось связаться с сервисом DataMatrix: {e}') from e
     except (httpx.HTTPStatusError, ValueError) as e:
-        raise DatamatrixServiceError(
-            f'Сервис DataMatrix вернул ошибку: {e}'
-        ) from e
+        raise DatamatrixServiceError(f'Сервис DataMatrix вернул ошибку: {e}') from e
 
     codes = _extract_codes(data)
     logger.info('Сервис DataMatrix вернул %d кодов', len(codes))
@@ -143,10 +144,7 @@ async def fetch_datamatrix_codes_by_uuid(
     """
     external_uuid = (external_uuid or '').strip()
     if not external_uuid:
-        raise DatamatrixServiceError(
-            'Не задан UUID продукта во внешнем сервисе — невозможно '
-            'запросить коды DataMatrix'
-        )
+        raise DatamatrixServiceError('Не задан UUID продукта во внешнем сервисе — невозможно запросить коды DataMatrix')
     if amount_codes <= 0:
         return []
 
@@ -161,16 +159,16 @@ async def fetch_datamatrix_codes_by_uuid(
 
     logger.info(
         'Запрос %d кодов DataMatrix по UUID %s: %s',
-        amount_codes, external_uuid, url,
+        amount_codes,
+        external_uuid,
+        url,
     )
 
     try:
         async with httpx.AsyncClient(timeout=CODES_SERVICE_TIMEOUT) as client:
             response = await client.get(url, params=params, headers=headers)
     except httpx.RequestError as e:
-        raise DatamatrixServiceError(
-            f'Не удалось связаться с сервисом кодов по UUID: {e}'
-        ) from e
+        raise DatamatrixServiceError(f'Не удалось связаться с сервисом кодов по UUID: {e}') from e
 
     if response.status_code >= 400:
         # Сервис отдаёт понятное сообщение в JSON (например, для 404).
@@ -183,24 +181,20 @@ async def fetch_datamatrix_codes_by_uuid(
             message = None
         if response.status_code == 404 and not message:
             message = f'Продукт с UUID {external_uuid} не найден во внешнем сервисе'
-        raise DatamatrixServiceError(
-            message or f'Сервис кодов вернул HTTP {response.status_code}'
-        )
+        raise DatamatrixServiceError(message or f'Сервис кодов вернул HTTP {response.status_code}')
 
     try:
         data = response.json()
     except ValueError as e:
-        raise DatamatrixServiceError(
-            f'Сервис кодов по UUID вернул некорректный ответ: {e}'
-        ) from e
+        raise DatamatrixServiceError(f'Сервис кодов по UUID вернул некорректный ответ: {e}') from e
 
     if isinstance(data, dict) and data.get('is_error'):
-        raise DatamatrixServiceError(
-            data.get('message') or 'Сервис кодов вернул ошибку'
-        )
+        raise DatamatrixServiceError(data.get('message') or 'Сервис кодов вернул ошибку')
 
     codes = _extract_codes(data)
     logger.info(
-        'Сервис кодов по UUID %s вернул %d кодов', external_uuid, len(codes),
+        'Сервис кодов по UUID %s вернул %d кодов',
+        external_uuid,
+        len(codes),
     )
     return codes

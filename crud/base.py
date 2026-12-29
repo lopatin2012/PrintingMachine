@@ -12,6 +12,7 @@ ModelType = TypeVar('ModelType')
 CreateSchemaType = TypeVar('CreateSchemaType', bound=BaseModel)
 UpdateSchemaType = TypeVar('UpdateSchemaType', bound=BaseModel)
 
+
 class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
     """
     Базовый класс.
@@ -27,18 +28,12 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         :param id: id записи.
         :return:
         """
-        result = await db.execute(
-            select(self.model).where(self.model.id == id)
-        )
+        result = await db.execute(select(self.model).where(self.model.id == id))
 
         return result.scalar_one_or_none()
 
     async def get_multi(
-            self,
-            db: AsyncSession,
-            skip: int = 0,
-            limit: int = 100,
-            filters: dict = None
+        self, db: AsyncSession, skip: int = 0, limit: int = 100, filters: dict = None
     ) -> Sequence[Row[Any] | RowMapping]:
         """Получить записи по фильтрации"""
         query = select(self.model)
@@ -53,11 +48,7 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def create(
-            self,
-            db: AsyncSession,
-            obj_in: CreateSchemaType
-    ):
+    async def create(self, db: AsyncSession, obj_in: CreateSchemaType):
         """Создание новой записи."""
         obj_data = obj_in.model_dump()
         db_obj = self.model(**obj_data)
@@ -73,16 +64,9 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             await db.rollback()
             raise
 
-    async def update(
-            self,
-            db: AsyncSession,
-            id: UUID,
-            obj_in: UpdateSchemaType
-    ):
+    async def update(self, db: AsyncSession, id: UUID, obj_in: UpdateSchemaType):
         """Обновить запись по ID."""
-        result = await db.execute(
-            select(self.model).where(self.model.id == id)
-        )
+        result = await db.execute(select(self.model).where(self.model.id == id))
         db_obj = result.scalar_one_or_none()
 
         if not db_obj:
@@ -102,15 +86,9 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             await db.rollback()
             raise
 
-    async def delete(
-            self,
-            db: AsyncSession,
-            id: UUID
-    ):
+    async def delete(self, db: AsyncSession, id: UUID):
         """Удаление записи по ID."""
-        result = await db.execute(
-            select(self.model).where(self.model.id == id)
-        )
+        result = await db.execute(select(self.model).where(self.model.id == id))
 
         db_obj = result.scalar_one_or_none()
 
@@ -127,24 +105,14 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             await db.rollback()
             raise
 
-    async def exists(
-            self,
-            db: AsyncSession,
-            id: UUID
-    ) -> bool:
+    async def exists(self, db: AsyncSession, id: UUID) -> bool:
         """Проверить существование записи по ID."""
 
-        result = await db.execute(
-            select(self.model.id).where(self.model.id == id)
-        )
+        result = await db.execute(select(self.model.id).where(self.model.id == id))
 
         return result.scalar_one_or_none() is not None
 
-    async def count(
-            self,
-            db: AsyncSession,
-            filters: dict = None
-    ):
+    async def count(self, db: AsyncSession, filters: dict = None):
         """Посчитать количество записей по фильтру."""
         query = select(func.count()).select_from(self.model)
 
@@ -155,23 +123,11 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         result = await db.execute(query)
         return len(result.scalars().all())
 
-    async def get_paginated(
-            self,
-            db: AsyncSession,
-            skip: int = 0,
-            limit: int = 100,
-            filters: dict = None
-    ):
+    async def get_paginated(self, db: AsyncSession, skip: int = 0, limit: int = 100, filters: dict = None):
         """Получить пагинированный результат"""
 
         items = await self.get_multi(db, skip=skip, limit=limit, filters=filters)
 
         total = await self.count(db, filters=filters)
 
-        return {
-            'items': items,
-            'total': total,
-            'skip': skip,
-            'limit': limit,
-            'has_more': skip + limit < total
-        }
+        return {'items': items, 'total': total, 'skip': skip, 'limit': limit, 'has_more': skip + limit < total}

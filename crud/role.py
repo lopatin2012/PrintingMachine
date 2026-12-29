@@ -17,8 +17,6 @@ class RoleCRUD(BaseCRUD[Role, RoleCreate, RoleUpdate]):
     async def get_by_name(self, db: AsyncSession, name: str) -> Role | None:
         """Получить роль по имени"""
 
-        result = await db.execute(
-            select(self.model).where(self.model.name == name)
-        )
+        result = await db.execute(select(self.model).where(self.model.name == name))
 
         return result.scalar_one_or_none()

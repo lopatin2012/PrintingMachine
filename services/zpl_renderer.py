@@ -17,14 +17,12 @@ from services.zpl_pil_renderer import render_zpl_to_png  # noqa: E402
 
 class ZPLRenderError(Exception):
     """Исключение при ошибке рендеринга ZPL"""
+
     pass
 
+
 def render_zpl_with_zebrash(
-        zpl_code: str,
-        width_mm: float = None,
-        height_mm: float = None,
-        dpmm: int = None,
-        timeout: int = None
+    zpl_code: str, width_mm: float = None, height_mm: float = None, dpmm: int = None, timeout: int = None
 ) -> bytes:
     """
     Рендеринг ZPL-кода в PNG через бинарник zebrash.
@@ -50,11 +48,15 @@ def render_zpl_with_zebrash(
 
     try:
         cmd = [
-            '--width', str(width_mm),
-            '--height', str(height_mm),
-            '--dpmm', str(dpmm),
-            '--output', 'png', # Выводим в PNGб
-            zpl_path
+            '--width',
+            str(width_mm),
+            '--height',
+            str(height_mm),
+            '--dpmm',
+            str(dpmm),
+            '--output',
+            'png',  # Выводим в PNGб
+            zpl_path,
         ]
 
         result = subprocess.run(
@@ -101,11 +103,7 @@ def render_zpl_graphic_only(zpl_code: str) -> Optional[Image.Image]:
     return None
 
 
-async def render_zpl_preview(
-        zpl_code: str,
-        params: dict = None,
-        use_zebrash: bool = True
-) -> bytes:
+async def render_zpl_preview(zpl_code: str, params: dict = None, use_zebrash: bool = True) -> bytes:
     """
     Асинхронный интерфейс для рендеринга превью.
 
@@ -130,6 +128,7 @@ async def render_zpl_preview(
         img = render_zpl_graphic_only(zpl_code)
         if img:
             from io import BytesIO
+
             buf = BytesIO()
             img.save(buf, format='PNG')
             return buf.getvalue()
@@ -137,17 +136,14 @@ async def render_zpl_preview(
 
     # Шаг 3: Полный рендер через zebrash
     try:
-        return await asyncio.to_thread(
-            render_zpl_with_zebrash,
-            zpl_code=zpl_code,
-            **(params or {})
-        )
+        return await asyncio.to_thread(render_zpl_with_zebrash, zpl_code=zpl_code, **(params or {}))
     except ZPLRenderError as e:
         logger.warning(f"Рендер через zebrash не удался: {e}")
         # Фолбэк: пробуем zebrafy (только ^GF).
         img = render_zpl_graphic_only(zpl_code)
         if img:
             from io import BytesIO
+
             buf = BytesIO()
             img.save(buf, format='PNG')
             return buf.getvalue()

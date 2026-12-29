@@ -46,27 +46,34 @@ def test_tsc_batch_print_cycle(temp_database, monkeypatch):
             await init_db(engine)
             async with session_maker() as session:
                 seed = await seed_print_context(
-                    session, port=fake.port, printer_type='tsc',
+                    session,
+                    port=fake.port,
+                    printer_type='tsc',
                 )
                 job_id = uuid4()
                 task = make_task(
-                    job_id, printer_port=fake.port, codes=dm_codes(4),
-                    printer_type='tsc', batch_number='TSC-IT',
+                    job_id,
+                    printer_port=fake.port,
+                    codes=dm_codes(4),
+                    printer_type='tsc',
+                    batch_number='TSC-IT',
                 )
                 job = make_job(
-                    seed, job_id=job_id, boxes_count=4, batch_number='TSC-IT',
+                    seed,
+                    job_id=job_id,
+                    boxes_count=4,
+                    batch_number='TSC-IT',
                     task_payload=serialize_task_payload(task),
                 )
                 session.add(job)
                 await session.commit()
 
-            queue = PrinterQueue(
-                db_getter=lambda: _db_getter(session_maker)
-            )
+            queue = PrinterQueue(db_getter=lambda: _db_getter(session_maker))
             await queue.start()
             await queue.enqueue(task)
             status, printed, payload = await wait_job_done(
-                session_maker, job.id,
+                session_maker,
+                job.id,
             )
             await queue.stop()
 
@@ -96,33 +103,47 @@ def test_file_datamatrix_print_cycle(temp_database, monkeypatch):
             await init_db(engine)
             async with session_maker() as session:
                 seed = await seed_print_context(
-                    session, port=fake.port, printer_type='zebra',
+                    session,
+                    port=fake.port,
+                    printer_type='zebra',
                 )
                 layout = LabelLayout(
-                    width_mm=58.0, height_mm=40.0, module_dots=6, dpi=203,
+                    width_mm=58.0,
+                    height_mm=40.0,
+                    module_dots=6,
+                    dpi=203,
                 )
                 codes = dm_codes(3)
                 job_id = uuid4()
                 task = make_task(
-                    job_id, printer_port=fake.port, codes=[], printer_type='zebra',
-                    boxes_count=3, batch_number='file.csv',
-                    file_codes=codes, label_layout=layout,
+                    job_id,
+                    printer_port=fake.port,
+                    codes=[],
+                    printer_type='zebra',
+                    boxes_count=3,
+                    batch_number='file.csv',
+                    file_codes=codes,
+                    label_layout=layout,
                 )
                 job = make_job(
-                    seed, job_id=job_id, boxes_count=3, batch_number='file.csv',
-                    product_id=None, template_id=None, source_file='file.csv',
+                    seed,
+                    job_id=job_id,
+                    boxes_count=3,
+                    batch_number='file.csv',
+                    product_id=None,
+                    template_id=None,
+                    source_file='file.csv',
                     task_payload=serialize_task_payload(task),
                 )
                 session.add(job)
                 await session.commit()
 
-            queue = PrinterQueue(
-                db_getter=lambda: _db_getter(session_maker)
-            )
+            queue = PrinterQueue(db_getter=lambda: _db_getter(session_maker))
             await queue.start()
             await queue.enqueue(task)
             status, printed, payload = await wait_job_done(
-                session_maker, job.id,
+                session_maker,
+                job.id,
             )
             await queue.stop()
 
@@ -152,29 +173,35 @@ def test_cancel_job_clears_payload_and_sends_nothing(temp_database, monkeypatch)
             await init_db(engine)
             async with session_maker() as session:
                 seed = await seed_print_context(
-                    session, port=fake.port, printer_type='zebra',
+                    session,
+                    port=fake.port,
+                    printer_type='zebra',
                 )
                 job_id = uuid4()
                 task = make_task(
-                    job_id, printer_port=fake.port, codes=dm_codes(20),
+                    job_id,
+                    printer_port=fake.port,
+                    codes=dm_codes(20),
                     batch_number='CANCEL',
                 )
                 job = make_job(
-                    seed, job_id=job_id, boxes_count=20, batch_number='CANCEL',
+                    seed,
+                    job_id=job_id,
+                    boxes_count=20,
+                    batch_number='CANCEL',
                     task_payload=serialize_task_payload(task),
                 )
                 session.add(job)
                 await session.commit()
 
-            queue = PrinterQueue(
-                db_getter=lambda: _db_getter(session_maker)
-            )
+            queue = PrinterQueue(db_getter=lambda: _db_getter(session_maker))
             await queue.start()
             await queue.enqueue(task)
             cancelled = await queue.cancel_task(job_id)
             assert cancelled is True
             status, printed, payload = await wait_job_done(
-                session_maker, job.id,
+                session_maker,
+                job.id,
             )
             await queue.stop()
 
@@ -191,8 +218,7 @@ def test_cancel_job_clears_payload_and_sends_nothing(temp_database, monkeypatch)
         fake.stop()
 
 
-def test_zebra_send_failure_skips_reserved_batch_without_duplicates(
-        temp_database, monkeypatch):
+def test_zebra_send_failure_skips_reserved_batch_without_duplicates(temp_database, monkeypatch):
     monkeypatch.setattr('services.print_queue.TSC_CLEAR_SETTLE', 0)
     engine = make_engine(temp_database)
     session_maker = make_session_maker(engine)
@@ -200,6 +226,7 @@ def test_zebra_send_failure_skips_reserved_batch_without_duplicates(
 
     async def scenario():
         import services.print_queue as pq
+
         calls = {'n': 0}
         original = pq.send_zpl_safely
 
@@ -215,27 +242,34 @@ def test_zebra_send_failure_skips_reserved_batch_without_duplicates(
             await init_db(engine)
             async with session_maker() as session:
                 seed = await seed_print_context(
-                    session, port=fake.port, printer_type='zebra',
+                    session,
+                    port=fake.port,
+                    printer_type='zebra',
                 )
                 job_id = uuid4()
                 task = make_task(
-                    job_id, printer_port=fake.port, codes=dm_codes(4),
+                    job_id,
+                    printer_port=fake.port,
+                    codes=dm_codes(4),
                     batch_number='DROP',
                 )
                 job = make_job(
-                    seed, job_id=job_id, boxes_count=4, batch_number='DROP',
+                    seed,
+                    job_id=job_id,
+                    boxes_count=4,
+                    batch_number='DROP',
                     task_payload=serialize_task_payload(task),
                 )
                 session.add(job)
                 await session.commit()
 
-            queue = PrinterQueue(
-                db_getter=lambda: _db_getter(session_maker)
-            )
+            queue = PrinterQueue(db_getter=lambda: _db_getter(session_maker))
             await queue.start()
             await queue.enqueue(task)
             status, printed, payload = await wait_job_done(
-                session_maker, job.id, timeout=20.0,
+                session_maker,
+                job.id,
+                timeout=20.0,
             )
             await queue.stop()
 

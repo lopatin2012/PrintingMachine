@@ -71,9 +71,7 @@ def _runs(seq: Sequence[int]) -> List[int]:
 
 
 def _binarize(image: Image.Image) -> Image.Image:
-    return image.convert('L').point(
-        lambda p: 0 if p < _BINARIZE_THRESHOLD else 255
-    )
+    return image.convert('L').point(lambda p: 0 if p < _BINARIZE_THRESHOLD else 255)
 
 
 def _dark_bbox(gray: Image.Image):
@@ -135,7 +133,7 @@ def _strip_leading_fnc1(text: str) -> str:
         matched = False
         for esc in _FNC1_ZPL_ESCAPES:
             if text.startswith(esc):
-                text = text[len(esc):]
+                text = text[len(esc) :]
                 matched = True
                 break
         if not matched:
@@ -168,9 +166,7 @@ def _encode_gs1(data, *, internal_fnc1: bool = True) -> List[List[int]]:
     try:
         from pystrich.datamatrix import FNC1, DataMatrixData, DataMatrixEncoder
     except Exception as e:  # pragma: no cover - зависит от окружения
-        raise DataMatrixEncodeError(
-            f'pystrich недоступен, GS1 DataMatrix не закодировать: {e}'
-        ) from e
+        raise DataMatrixEncodeError(f'pystrich недоступен, GS1 DataMatrix не закодировать: {e}') from e
 
     s = _strip_leading_fnc1(_as_text(data))
     if not s:
@@ -215,15 +211,12 @@ def encode_datamatrix(data, *, internal_fnc1: bool = True) -> List[List[int]]:
         except DataMatrixEncodeError:
             raise
         except Exception as e:  # неожиданная ошибка pystrich — фолбэк на libdmtx
-            logger.warning('GS1 DataMatrix не закодирован через pystrich (%s), '
-                           'фолбэк на обычный DataMatrix', e)
+            logger.warning('GS1 DataMatrix не закодирован через pystrich (%s), фолбэк на обычный DataMatrix', e)
 
     try:
         from pylibdmtx.pylibdmtx import encode as _encode
     except Exception as e:  # pragma: no cover - зависит от окружения
-        raise DataMatrixEncodeError(
-            f'pylibdmtx недоступен, DataMatrix не закодировать: {e}'
-        ) from e
+        raise DataMatrixEncodeError(f'pylibdmtx недоступен, DataMatrix не закодировать: {e}') from e
 
     payload = _to_payload(data)
     if not payload:
@@ -251,10 +244,7 @@ def encode_datamatrix(data, *, internal_fnc1: bool = True) -> List[List[int]]:
     matrix: List[List[int]] = []
     for r in range(rows):
         y = min(h - 1, r * module + module // 2)
-        matrix.append([
-            1 if px[min(w - 1, c * module + module // 2), y] < 128 else 0
-            for c in range(cols)
-        ])
+        matrix.append([1 if px[min(w - 1, c * module + module // 2), y] < 128 else 0 for c in range(cols)])
 
     # Матрица DataMatrix всегда квадратная.
     if rows != cols:
@@ -276,11 +266,11 @@ def matrix_size(data) -> Tuple[int, int]:
 def _rotate_matrix(matrix: List[List[int]], orient: str) -> List[List[int]]:
     """Поворот матрицы под ориентацию ZPL (N/R/I/B)."""
     orient = (orient or 'N').upper()
-    if orient == 'R':      # 90° по часовой
+    if orient == 'R':  # 90° по часовой
         return [list(row) for row in zip(*matrix[::-1])]
-    if orient == 'I':      # 180°
+    if orient == 'I':  # 180°
         return [row[::-1] for row in matrix[::-1]]
-    if orient == 'B':      # 270° по часовой
+    if orient == 'B':  # 270° по часовой
         return [list(row) for row in zip(*matrix)][::-1]
     return matrix
 
@@ -301,9 +291,7 @@ def render_datamatrix_image(
     модулях, ``orient`` — ориентация ZPL (N/R/I/B). ``internal_fnc1``
     передаётся в :func:`encode_datamatrix`.
     """
-    matrix = _rotate_matrix(
-        encode_datamatrix(data, internal_fnc1=internal_fnc1), orient
-    )
+    matrix = _rotate_matrix(encode_datamatrix(data, internal_fnc1=internal_fnc1), orient)
     rows, cols = len(matrix), len(matrix[0])
     module_px = max(1, int(module_px))
     quiet_zone = max(0, int(quiet_zone))
@@ -334,7 +322,10 @@ def render_datamatrix_png(
 ) -> bytes:
     """Отрисовать DataMatrix в PNG (bytes)."""
     img = render_datamatrix_image(
-        data, module_px=module_px, quiet_zone=quiet_zone, orient=orient,
+        data,
+        module_px=module_px,
+        quiet_zone=quiet_zone,
+        orient=orient,
         internal_fnc1=internal_fnc1,
     )
     import io
@@ -364,7 +355,7 @@ def _pack_rows(matrix: List[List[int]], module_px: int) -> Tuple[bytes, int, int
         row_bytes = bytearray()
         for i in range(0, len(bits), 8):
             b = 0
-            for bit in bits[i:i + 8]:
+            for bit in bits[i : i + 8]:
                 b = (b << 1) | bit
             row_bytes.append(b)
         # Вертикальное масштабирование: модуль — квадрат module_px × module_px,
@@ -409,10 +400,7 @@ def datamatrix_matrix_to_zpl_gfa(
     # В ASCII-hex (формат A) данные идут сплошной строкой без разделителей:
     # запятые в ^GF разбивают параметры команды и ломают изображение.
     hex_data = ''.join(f'{b:02X}' for b in data_bytes)
-    gfa = (
-        f'^FO{int(origin_x)},{int(origin_y)}'
-        f'^GFA,{total},{total},{bytes_per_row},{hex_data}^FS'
-    )
+    gfa = f'^FO{int(origin_x)},{int(origin_y)}^GFA,{total},{total},{bytes_per_row},{hex_data}^FS'
     return gfa, width_dots, height_dots
 
 
@@ -432,7 +420,8 @@ def datamatrix_to_zpl_gfa(
     умолчанию нулевая, чтобы размер и позиция совпадали с ``^BX``.
     """
     matrix = _rotate_matrix(
-        encode_datamatrix(data, internal_fnc1=internal_fnc1), orient,
+        encode_datamatrix(data, internal_fnc1=internal_fnc1),
+        orient,
     )
     return datamatrix_matrix_to_zpl_gfa(
         matrix,
@@ -462,10 +451,13 @@ def _decode_hex_field(data: str) -> str:
     n = len(data)
     while i < n:
         ch = data[i]
-        if (ch == '_' and i + 2 < n
-                and data[i + 1] in '0123456789ABCDEFabcdef'
-                and data[i + 2] in '0123456789ABCDEFabcdef'):
-            out.append(chr(int(data[i + 1:i + 3], 16)))
+        if (
+            ch == '_'
+            and i + 2 < n
+            and data[i + 1] in '0123456789ABCDEFabcdef'
+            and data[i + 2] in '0123456789ABCDEFabcdef'
+        ):
+            out.append(chr(int(data[i + 1 : i + 3], 16)))
             i += 3
         else:
             out.append(ch)
@@ -588,15 +580,17 @@ def datamatrix_fields_layout(
             # Данные не кодируются — даём запасной квадрат, чтобы рамку можно
             # было перетаскивать (координаты всё равно верные).
             w = h = module * 16
-        fields.append({
-            'index': idx,
-            'x': int(m.group('x')),
-            'y': int(m.group('y')),
-            'w': w,
-            'h': h,
-            'module': module,
-            'orient': orient,
-        })
+        fields.append(
+            {
+                'index': idx,
+                'x': int(m.group('x')),
+                'y': int(m.group('y')),
+                'w': w,
+                'h': h,
+                'module': module,
+                'orient': orient,
+            }
+        )
 
     return {
         'label_w': label_w,
@@ -627,14 +621,18 @@ def replace_datamatrix_with_graphics(zpl: str) -> Tuple[str, int]:
             data = _decode_hex_field(data)
         internal_fnc1 = True
         if data.startswith(UIP_DM_MARKER):
-            data = data[len(UIP_DM_MARKER):]
+            data = data[len(UIP_DM_MARKER) :]
             internal_fnc1 = False
         if not data:
             return match.group(0).replace(UIP_DM_MARKER, '')
         try:
             gfa, _, _ = datamatrix_to_zpl_gfa(
-                data, origin_x=x, origin_y=y,
-                module_dots=module, quiet_zone=0, orient=orient,
+                data,
+                origin_x=x,
+                origin_y=y,
+                module_dots=module,
+                quiet_zone=0,
+                orient=orient,
                 internal_fnc1=internal_fnc1,
             )
         except DataMatrixEncodeError as e:

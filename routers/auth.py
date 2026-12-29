@@ -15,35 +15,28 @@ from templates_config import templates
 router = APIRouter()
 user_crud = UserCRUD()
 
+
 @router.get('/register', response_class=HTMLResponse)
 async def register_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Страница регистрации. Отображение."""
     result = await db.execute(select(Role))
     roles = result.scalars().all()
 
-    return templates.TemplateResponse(
-        'register.html',
-        {
-            'request': request,
-            'roles': roles
-        }
-    )
+    return templates.TemplateResponse('register.html', {'request': request, 'roles': roles})
+
 
 @router.post('/register')
 async def register(
-        request: Request,
-        login: str = Form(...),
-        email: str = Form(...),
-        password: str = Form(...),
-        confirm_password: str = Form(...),
-        role_id: str = Form(...),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
-
+    request: Request,
+    login: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...),
+    confirm_password: str = Form(...),
+    role_id: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Страница регистрации. Обработка."""
 
@@ -51,47 +44,29 @@ async def register(
     if password != confirm_password:
         return templates.TemplateResponse(
             'register.html',
-            {
-                'request': request,
-                'error': 'Пароли не совпадают',
-                'login': login,
-                'email': email
-            },
-            status_code=status.HTTP_400_BAD_REQUEST
+            {'request': request, 'error': 'Пароли не совпадают', 'login': login, 'email': email},
+            status_code=status.HTTP_400_BAD_REQUEST,
         )
 
     if len(password) < 8:
         return templates.TemplateResponse(
             'register.html',
-            {
-                'request': request,
-                'error': 'Пароль должен содержать минимум 8 символов',
-                'login': login,
-                'email': email
-            },
-            status_code=status.HTTP_400_BAD_REQUEST
+            {'request': request, 'error': 'Пароль должен содержать минимум 8 символов', 'login': login, 'email': email},
+            status_code=status.HTTP_400_BAD_REQUEST,
         )
 
     # Создание пользователя.
     hashed_password = get_password_hash(password)
-    user = User(
-        login=login,
-        email=email,
-        password=hashed_password,
-        role_id=role_id
-    )
+    user = User(login=login, email=email, password=hashed_password, role_id=role_id)
     db.add(user)
     await db.commit()
 
     return templates.TemplateResponse(
         'register.html',
-        {
-            'request': request,
-            'success': 'Регистрация завершена успешно!',
-            'show_login': True
-        },
-        status_code=status.HTTP_200_OK
+        {'request': request, 'success': 'Регистрация завершена успешно!', 'show_login': True},
+        status_code=status.HTTP_200_OK,
     )
+
 
 @router.get('/user_login', response_class=HTMLResponse)
 async def login_page(request: Request):
@@ -99,17 +74,12 @@ async def login_page(request: Request):
 
     # Проверяем пользователя, был ли ранее вход в систему.
 
-    return templates.TemplateResponse(
-        'login.html',
-        {'request': request}
-    )
+    return templates.TemplateResponse('login.html', {'request': request})
+
 
 @router.post('/user_login')
 async def login(
-        request: Request,
-        login: str = Form(...),
-        password: str = Form(...),
-        db: AsyncSession = Depends(get_db)
+    request: Request, login: str = Form(...), password: str = Form(...), db: AsyncSession = Depends(get_db)
 ):
     """Вход в систему по логину"""
 
@@ -118,43 +88,33 @@ async def login(
     if not user or not verify_password(password, user.password):
         return templates.TemplateResponse(
             'login.html',
-            {
-                'request': request,
-                'error': 'Неверный логин или пароль',
-                'login': login
-            },
-            status_code=status.HTTP_401_UNAUTHORIZED
+            {'request': request, 'error': 'Неверный логин или пароль', 'login': login},
+            status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
     if not user.is_active:
         return templates.TemplateResponse(
             'login.html',
-            {
-                'request': request,
-                'error': 'Учётная запись отключена',
-                'login': login
-            },
-            status_code=status.HTTP_401_UNAUTHORIZED
+            {'request': request, 'error': 'Учётная запись отключена', 'login': login},
+            status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
     # Создаём JWT токен (бессрочный по умолчанию — см. security.py).
     access_token = create_access_token(data={'sub': str(user.id)})
 
     # Перенаправление с установкой куки.
-    response = RedirectResponse(
-        url='/',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    response = RedirectResponse(url='/', status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(
         key='access_token',
         value=f'Bearer {access_token}',
         httponly=True,
         max_age=COOKIE_MAX_AGE,
         secure=False,
-        samesite='lax'
+        samesite='lax',
     )
 
     return response
+
 
 @router.post('/user_logout')
 async def logout(request: Request):

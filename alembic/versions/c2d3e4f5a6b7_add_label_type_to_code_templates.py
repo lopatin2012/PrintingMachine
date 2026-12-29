@@ -5,6 +5,7 @@ Revises: b1c2d3e4f5a6
 Create Date: 2026-10-13 16:00:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -25,9 +26,13 @@ def upgrade() -> None:
     # group, чтобы уже заведённые шаблоны остались на прежнем поведении.
     op.add_column(
         'code_templates',
-        sa.Column('label_type', sa.String(length=20), nullable=False,
-                  server_default='group',
-                  comment='Назначение шаблона: unit — потребительская упаковка, group — групповая упаковка/набор'),
+        sa.Column(
+            'label_type',
+            sa.String(length=20),
+            nullable=False,
+            server_default='group',
+            comment='Назначение шаблона: unit — потребительская упаковка, group — групповая упаковка/набор',
+        ),
     )
 
 

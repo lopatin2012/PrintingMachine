@@ -10,21 +10,37 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from database import DB_HOST, DB_PASSWORD, DB_PORT, DB_USER
-from models import CodeTemplate, Line, Printer, PrintJob, Product, User, Workshop
+from models import (
+    CodeTemplate,
+    Line,
+    Printer,
+    PrintJob,
+    Product,
+    User,
+    Workshop,
+    WorkshopUser,
+)
 from services.print_queue import PrintTask
 
 
-def hs_response() -> bytes:
+def hs_response(*, paused: bool = False) -> bytes:
     """Ответ Zebra ~HS: три блока STX..ETX, буфер пуст, ошибок нет."""
-    line1 = '000,0,0,0320,000,0,0,0,000,0,0,0'
+    line1 = f"000,0,{1 if paused else 0},0320,000,0,0,0,000,0,0,0"
     line2 = '000,0,0,0,0,0,0,0,00000000,0,000'
     line3 = '000,0,0,0,0,0,0,0,00000000,0,000'
     return (
-        b'\x02' + line1.encode() + b'\x03\r\n'
-        + b'\x02' + line2.encode() + b'\x03\r\n'
-        + b'\x02' + line3.encode() + b'\x03\r\n'
+        b'\x02'
+        + line1.encode()
+        + b'\x03\r\n'
+        + b'\x02'
+        + line2.encode()
+        + b'\x03\r\n'
+        + b'\x02'
+        + line3.encode()
+        + b'\x03\r\n'
     )
 
 
@@ -57,7 +73,9 @@ class _BaseFakePrinter:
                 self._connections.append(conn)
             conn.settimeout(0.1)
             threading.Thread(
-                target=self._handle_connection, args=(conn,), daemon=True,
+                target=self._handle_connection,
+                args=(conn,),
+                daemon=True,
             ).start()
 
     def _handle_connection(self, conn):  # pragma: no cover - переопределяется
@@ -95,7 +113,22 @@ class _BaseFakePrinter:
 
 
 class FakeZebraPrinter(_BaseFakePrinter):
-    """Минимальный TCP-сервер Zebra: принимает ZPL и отвечает на ~HS."""
+    """Минимальный TCP-сервер Zebra: принимает ZPL и отвечает на ~HS.
+
+    ``paused_count`` — сколько первых ответов ~HS вернут флаг паузы (для
+    проверки ожидания снятия паузы очередью).
+    """
+
+    def __init__(self, paused_count: int = 0):
+        self._paused_left = paused_count
+        super().__init__()
+
+    def _next_hs_response(self) -> bytes:
+        with self._lock:
+            paused = self._paused_left > 0
+            if paused:
+                self._paused_left -= 1
+        return hs_response(paused=paused)
 
     def _handle_connection(self, conn):
         pending = b''
@@ -123,14 +156,14 @@ class FakeZebraPrinter(_BaseFakePrinter):
                         pending = keep
                         break
                     end = idx + 3
-                    if pending[end:end + 2] == b'\r\n':
+                    if pending[end : end + 2] == b'\r\n':
                         end += 2
-                    elif pending[end:end + 1] == b'\n':
+                    elif pending[end : end + 1] == b'\n':
                         end += 1
                     elif len(pending) == end:
                         pending = pending[idx:]
                         break
-                    conn.sendall(hs_response())
+                    conn.sendall(self._next_hs_response())
                     pending = pending[:idx] + pending[end:]
         except OSError:
             pass
@@ -165,9 +198,7 @@ class FakeTscPrinter(_BaseFakePrinter):
                     idx_status = pending.find(b'\x1b!S')
                     idx_mileage = pending.find(b'~!@')
                     candidates = [
-                        (idx, cmd) for idx, cmd in (
-                            (idx_status, 'status'), (idx_mileage, 'mileage')
-                        ) if idx >= 0
+                        (idx, cmd) for idx, cmd in ((idx_status, 'status'), (idx_mileage, 'mileage')) if idx >= 0
                     ]
                     if not candidates:
                         # Оставляем только возможный «хвост» команды.
@@ -180,13 +211,13 @@ class FakeTscPrinter(_BaseFakePrinter):
                         break
                     idx, kind = min(candidates)
                     if kind == 'status':
-                        pending = pending[:idx] + pending[idx + 4:]
+                        pending = pending[:idx] + pending[idx + 4 :]
                         conn.sendall(b'\x02@000\x03\r\n')
                     else:
                         end = idx + 3
-                        if pending[end:end + 2] == b'\r\n':
+                        if pending[end : end + 2] == b'\r\n':
                             end += 2
-                        elif pending[end:end + 1] == b'\n':
+                        elif pending[end : end + 1] == b'\n':
                             end += 1
                         pending = pending[:idx] + pending[end:]
                         conn.sendall(f'{self.mileage}\r\n'.encode())
@@ -196,7 +227,7 @@ class FakeTscPrinter(_BaseFakePrinter):
             self._close_connection(conn)
 
 
-def make_engine(database_name: str):
+def make_engine(database_name: str, *, null_pool: bool = False):
     url = URL.create(
         'postgresql+asyncpg',
         username=DB_USER,
@@ -205,12 +236,15 @@ def make_engine(database_name: str):
         port=int(DB_PORT),
         database=database_name,
     )
-    return create_async_engine(url)
+    kwargs = {'poolclass': NullPool} if null_pool else {}
+    return create_async_engine(url, **kwargs)
 
 
 def make_session_maker(engine):
     return async_sessionmaker(
-        engine, class_=AsyncSession, expire_on_commit=False,
+        engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
     )
 
 
@@ -241,13 +275,21 @@ async def seed_print_context(session, *, port: int, printer_type: str = 'zebra')
         printer=printer,
         name='IT DM template',
         print_code=(
-            '^XA^PW600^LL400^FO20,20^BXN,4,200^FD{datamatrix}^FS'
-            '^FO20,300^FD{batch_number} {current_box}^FS^XZ'
+            '^XA^PW600^LL400^FO20,20^BXN,4,200^FD{datamatrix}^FS^FO20,300^FD{batch_number} {current_box}^FS^XZ'
         ),
         is_active=True,
         uip_include_batch=False,
     )
     session.add_all([workshop, line, printer, product, template])
+    await session.flush()
+    binding = WorkshopUser(
+        user_id=user.id,
+        workshop_id=workshop.id,
+        line_id=line.id,
+        role_in_workshop='master',
+        is_active=True,
+    )
+    session.add(binding)
     await session.flush()
     return {
         'user': user,
@@ -256,14 +298,12 @@ async def seed_print_context(session, *, port: int, printer_type: str = 'zebra')
         'printer': printer,
         'product': product,
         'template': template,
+        'binding': binding,
     }
 
 
 def dm_codes(count: int, offset: int = 0):
-    return [
-        f'0104601751028662215a_b{offset + i}!\x1d93wr1V'
-        for i in range(count)
-    ]
+    return [f'0104601751028662215a_b{offset + i}!\x1d93wr1V' for i in range(count)]
 
 
 def make_task(
@@ -280,10 +320,8 @@ def make_task(
 ):
     return PrintTask(
         job_id=job_id,
-        zpl_code=zpl_code or (
-            '^XA^PW600^LL400^FO20,20^BXN,4,200^FD{datamatrix}^FS'
-            '^FO20,300^FD{batch_number} {current_box}^FS^XZ'
-        ),
+        zpl_code=zpl_code
+        or ('^XA^PW600^LL400^FO20,20^BXN,4,200^FD{datamatrix}^FS^FO20,300^FD{batch_number} {current_box}^FS^XZ'),
         printer_ip='127.0.0.1',
         printer_port=printer_port,
         printer_type=printer_type,

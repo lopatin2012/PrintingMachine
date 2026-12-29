@@ -87,10 +87,12 @@ def test_parse_endpoint_accepts_more_than_20000_codes():
     raw = '\n'.join(f'CODE{index:06d}' for index in range(count)).encode('utf-8')
     upload = UploadFile(io.BytesIO(raw), filename='big.txt')
 
-    result = asyncio.run(parse_datamatrix_file(
-        file=upload,
-        current_user=SimpleNamespace(login='tester'),
-    ))
+    result = asyncio.run(
+        parse_datamatrix_file(
+            file=upload,
+            current_user=SimpleNamespace(login='tester'),
+        )
+    )
 
     assert result['success'] is True
     assert result['count'] == count

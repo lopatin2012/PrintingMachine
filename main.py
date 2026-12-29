@@ -46,10 +46,7 @@ from services.print_queue import PrinterQueue
 from templates_config import templates
 
 # Логирование.
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s -%(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s -%(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 # Режим работы/порт/разрешённые домены — из config.py (IS_DEBUG,
@@ -84,10 +81,7 @@ def _run_migrations_sync() -> None:
         logger.info('Миграции: %s', result.stdout.strip())
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or '').strip()
-        raise RuntimeError(
-            f'Миграции завершились с ошибкой (код {result.returncode}): '
-            f'{detail[-500:]}'
-        )
+        raise RuntimeError(f'Миграции завершились с ошибкой (код {result.returncode}): {detail[-500:]}')
 
 
 async def _run_migrations() -> None:
@@ -109,9 +103,7 @@ async def lifespan(app: FastAPI):
 
     printer_queue = PrinterQueue(db_getter=get_db)
     await printer_queue.start()
-    logger.info(
-        'Очередь печати запущена (воркер на каждый принтер создаётся автоматически)'
-    )
+    logger.info('Очередь печати запущена (воркер на каждый принтер создаётся автоматически)')
 
     app.state.printer_queue = printer_queue
 
@@ -141,6 +133,7 @@ async def lifespan(app: FastAPI):
 
     logger.info('Сервис печати остановлен!')
 
+
 # FastAPI.
 app = FastAPI(
     title='PrintingMachine',
@@ -149,7 +142,7 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url='/api/docs',
     redoc_url='/api/redoc',
-    openapi_url='/api/openapi.json'
+    openapi_url='/api/openapi.json',
 )
 
 # Middleware.
@@ -172,13 +165,15 @@ if ALLOWED_ORIGINS:
     )
     logger.info(
         'CORS: разрешённые домены: %s (credentials: %s)',
-        ALLOWED_ORIGINS, allow_credentials,
+        ALLOWED_ORIGINS,
+        allow_credentials,
     )
 else:
     logger.info('CORS не настроен (ALLOWED_ORIGINS пуст) — только same-origin запросы')
 
 if not IS_DEBUG:
     from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
+
     app.add_middleware(HTTPSRedirectMiddleware)
 
 # Статика.
@@ -197,9 +192,11 @@ app.include_router(print_job.router)
 app.include_router(datamatrix_file.router)
 app.include_router(role.router)
 
+
 @app.get('/favicon.ico', include_in_schema=False)
 async def favicon():
     return FileResponse(favicon_path)
+
 
 # Проверка стандартного пароля — дорогая (Argon2), поэтому кешируем результат
 # по хешу: на каждый заход на главную страницу повторно хеш не проверяем.
@@ -213,10 +210,7 @@ def _is_default_admin_password(password_hash: str) -> bool:
 
 # Эндпроинты.
 @app.get('/', response_class=HTMLResponse, include_in_schema=False)
-async def home(
-        request: Request,
-        current_user: models.User = Depends(get_current_user_optional)
-):
+async def home(request: Request, current_user: models.User = Depends(get_current_user_optional)):
     """Главная страница"""
     # Предупреждение, если используется пароль по умолчанию.
     is_default_password = False
@@ -224,22 +218,15 @@ async def home(
         is_default_password = _is_default_admin_password(current_user.password)
 
     return templates.TemplateResponse(
-        "home.html",
-        {
-            "request": request,
-            'user': current_user,
-            'is_default_password': is_default_password
-        }
+        "home.html", {"request": request, 'user': current_user, 'is_default_password': is_default_password}
     )
+
 
 @app.get('/api/health', tags=['System'])
 async def health_check():
     """Проверка работоспособности сервиса"""
-    return {
-        'status': 'OK',
-        'service': 'printing_machine',
-        'timestamp': datetime.now().isoformat()
-    }
+    return {'status': 'OK', 'service': 'printing_machine', 'timestamp': datetime.now().isoformat()}
+
 
 @app.get('/api/info', tags=['System'])
 async def api_info():
@@ -248,11 +235,9 @@ async def api_info():
         'title': app.title,
         'description': app.description,
         'version': app.version,
-        'docs': {
-            'swagger': '/api/docs',
-            'redoc': '/api/redoc'
-        }
+        'docs': {'swagger': '/api/docs', 'redoc': '/api/redoc'},
     }
+
 
 # Обработчики ошибок.
 @app.exception_handler(status.HTTP_404_NOT_FOUND)
@@ -272,10 +257,8 @@ async def not_found_exception_handler(request: Request, exc: Exception):
             content={'detail': detail},
         )
     logger.warning(f'404 - Ресурс не найден: {request.method} {request.url}')
-    return JSONResponse(
-        status_code=status.HTTP_404_NOT_FOUND,
-        content={'detail': 'Запрошенный ресурс не найден!'}
-    )
+    return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={'detail': 'Запрошенный ресурс не найден!'})
+
 
 @app.exception_handler(status.HTTP_500_INTERNAL_SERVER_ERROR)
 async def internal_exception_handler(request: Request, exc: Exception):
@@ -292,9 +275,9 @@ async def internal_exception_handler(request: Request, exc: Exception):
             content={'detail': detail},
         )
     return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={'detail': 'Внутренняя ошибка сервера'}
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content={'detail': 'Внутренняя ошибка сервера'}
     )
+
 
 if __name__ == '__main__':
     import uvicorn
@@ -310,5 +293,5 @@ if __name__ == '__main__':
         host=HOST,
         port=PORT,
         log_level='info',
-        reload=True # В режиме разработки True, иначе False
+        reload=True,  # В режиме разработки True, иначе False
     )

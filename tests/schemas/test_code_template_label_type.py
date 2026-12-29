@@ -4,6 +4,7 @@
 `/api/printing/zpl-unit` берёт `unit`, `/api/printing/zpl` — `group`
 (`routers/print_job.py:_build_zpl_response`).
 """
+
 from uuid import uuid4
 
 import pytest

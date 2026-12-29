@@ -536,17 +536,21 @@ requirements.txt` — чтобы не падать на отсутствующи
 
 ```bash
 pip install -r requirements-dev.txt   # requirements.txt + ruff
-python -m pytest -q                   # unit-тесты; интеграционный smoke требует PostgreSQL
+python -m pytest -q                   # unit-тесты; интеграционные требуют PostgreSQL
 python -m pytest tests/services/test_datamatrix_renderer.py -v
 ruff check .
+ruff format --check .
 ```
 
-* `tests/integration/test_print_cycle_smoke.py` создаёт временную БД, поднимает
-  фейковый TCP-принтер Zebra и прогоняет полный цикл печати DataMatrix-шаблона
-  + восстановление прерванного задания; если PostgreSQL недоступен — тест
-  пропускается (skip), в CI работает против сервиса Postgres.
-* CI (`.github/workflows/ci.yml`, GitHub Actions): ruff, pytest против
-  PostgreSQL 16, затем проверка миграций на чистой БД:
+* `tests/integration/` создаёт временные БД, поднимает фейковые TCP-принтеры
+  Zebra/TSC и проверяет полный цикл печати DataMatrix-шаблона, восстановление
+  прерванного задания, TSC-пачки, печать из файла, отмену, обрыв пачки,
+  HTTP-сценарии кодов TXT/`codes_token`, ошибки сервиса кодов, статус/блокировку
+  УИП и ожидание снятия паузы принтера. Если PostgreSQL недоступен — тесты
+  пропускаются (skip), в CI работают против сервиса Postgres.
+* CI (`.github/workflows/ci.yml`, GitHub Actions): `ruff check`,
+  `ruff format --check`, pytest против PostgreSQL 16, затем проверка миграций на
+  чистой БД:
   `alembic upgrade head` с пустой БД (вся историческая цепочка),
   `migrate.py` на сброшенной пустой БД (создаёт схему через `init_db()` и ставит
   `stamp head`), плюс `alembic downgrade -1` и `alembic upgrade head` для

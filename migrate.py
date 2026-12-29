@@ -47,6 +47,7 @@ ALEMBIC_CFG = Config(str(ROOT / 'alembic.ini'))
 # Хелперы для проверки схемы
 # ---------------------------------------------------------------------------
 
+
 def get_tables(cur) -> set:
     cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     return {r[0] for r in cur.fetchall()}
@@ -108,6 +109,7 @@ def column_default(cur, table: str, column: str):
 # Каждая миграция оставляет в схеме отличительный маркер. Проверяем от head
 # вниз и возвращаем первую (самую позднюю) ревизию, которой схема соответствует.
 
+
 def detect_schema_revision(cur) -> str:
     tables = get_tables(cur)
     if 'printers' not in tables:
@@ -132,22 +134,27 @@ def detect_schema_revision(cur) -> str:
     if has_column(cur, 'code_templates', 'is_print_gtin_unit'):
         return 'a7b8c9d0e1f2'
     # head: партия в УИП выключена по умолчанию (server_default = false).
-    if has_column(cur, 'code_templates', 'uip_include_batch') \
-            and column_default(cur, 'code_templates', 'uip_include_batch') == 'false':
+    if (
+        has_column(cur, 'code_templates', 'uip_include_batch')
+        and column_default(cur, 'code_templates', 'uip_include_batch') == 'false'
+    ):
         return 'a6b7c8d9e0f1'
     if has_column(cur, 'printers', 'buffer_limit') and has_column(cur, 'printers', 'batch_size'):
         return 'a5b6c7d8e9f0'
     if has_column(cur, 'printers', 'printer_type'):
         return 'a4b5c6d7e8f9'
     if has_column(cur, 'code_templates', 'uip_include_batch'):
-        return 'a3b4c5d6e7f8'                       # = 1805bce1d329 (без изменений схемы)
+        return 'a3b4c5d6e7f8'  # = 1805bce1d329 (без изменений схемы)
     if has_column(cur, 'products', 'article'):
-        return 'a2b3c4d5e6f7'                       # current_code_1c -> article
+        return 'a2b3c4d5e6f7'  # current_code_1c -> article
     if has_column(cur, 'products', 'gtin_unit'):
         return 'a1b2c3d4e5f6'
     if has_column(cur, 'users', 'role_id') and fk_delete_rule(cur, 'users', 'role_id') == 'SET NULL':
-        return 'fe21ba439272'                       # = c9dd5dc70482 (структурно)
-    if has_column(cur, 'code_templates', 'printer_id') and fk_delete_rule(cur, 'code_templates', 'printer_id') == 'CASCADE':
+        return 'fe21ba439272'  # = c9dd5dc70482 (структурно)
+    if (
+        has_column(cur, 'code_templates', 'printer_id')
+        and fk_delete_rule(cur, 'code_templates', 'printer_id') == 'CASCADE'
+    ):
         return 'cab6df366dc0'
     if 'print_jobs' in tables:
         if fk_delete_rule(cur, 'print_jobs', 'product_id') == 'CASCADE':
@@ -164,6 +171,7 @@ def detect_schema_revision(cur) -> str:
 # Основной сценарий
 # ---------------------------------------------------------------------------
 
+
 def main() -> int:
     print(f'БД: {DB["host"]}:{DB["port"]}/{DB["dbname"]}')
 
@@ -176,6 +184,7 @@ def main() -> int:
             # --- 1. Пустая БД: полная схема через init_db + stamp head ---
             print('БД пуста — создаю полную актуальную схему (init_db)...')
             from database import engine, init_db
+
             asyncio.run(init_db(engine))
             command.stamp(ALEMBIC_CFG, 'head')
             print('Схема создана, alembic помечен на head. Готово.')

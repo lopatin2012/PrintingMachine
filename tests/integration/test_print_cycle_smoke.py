@@ -45,17 +45,24 @@ def test_print_cycle_smoke_with_restart_recovery(temp_database, monkeypatch):
             await init_db(engine)
             async with session_maker() as session:
                 seed = await seed_print_context(
-                    session, port=fake.port, printer_type='zebra',
+                    session,
+                    port=fake.port,
+                    printer_type='zebra',
                 )
 
                 codes = dm_codes(3)
                 job1_id = uuid4()
                 task1 = make_task(
-                    job1_id, printer_port=fake.port, codes=codes,
+                    job1_id,
+                    printer_port=fake.port,
+                    codes=codes,
                     batch_number='SMOKE',
                 )
                 job1 = make_job(
-                    seed, job_id=job1_id, boxes_count=3, batch_number='SMOKE',
+                    seed,
+                    job_id=job1_id,
+                    boxes_count=3,
+                    batch_number='SMOKE',
                     task_payload=serialize_task_payload(task1),
                 )
                 session.add(job1)
@@ -63,13 +70,18 @@ def test_print_cycle_smoke_with_restart_recovery(temp_database, monkeypatch):
                 # Задание 2: как будто прервано после 2 из 4 этикеток.
                 job2_id = uuid4()
                 task2 = make_task(
-                    job2_id, printer_port=fake.port, codes=dm_codes(4),
+                    job2_id,
+                    printer_port=fake.port,
+                    codes=dm_codes(4),
                     batch_number='SMOKE-2',
                 )
                 job2 = make_job(
-                    seed, job_id=job2_id, boxes_count=4,
+                    seed,
+                    job_id=job2_id,
+                    boxes_count=4,
                     batch_number='SMOKE-2',
-                    status='processing', printed_count=2,
+                    status='processing',
+                    printed_count=2,
                     task_payload=serialize_task_payload(task2),
                 )
                 session.add(job2)
@@ -84,7 +96,8 @@ def test_print_cycle_smoke_with_restart_recovery(temp_database, monkeypatch):
             await queue.start()
             await queue.enqueue(task1)
             status1, printed1, payload1 = await wait_job_done(
-                session_maker, job1.id,
+                session_maker,
+                job1.id,
             )
             assert status1 == 'completed'
             assert printed1 == 3
@@ -100,7 +113,8 @@ def test_print_cycle_smoke_with_restart_recovery(temp_database, monkeypatch):
             recovered = await queue2.recover_pending()
             assert recovered == 1
             status2, printed2, payload2 = await wait_job_done(
-                session_maker, job2.id,
+                session_maker,
+                job2.id,
             )
             assert status2 == 'completed'
             assert printed2 == 4

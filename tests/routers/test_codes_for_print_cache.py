@@ -13,9 +13,7 @@ import pytest
 
 from routers import print_job as pj
 
-PRINT_JOBS_HTML = (
-    Path(__file__).resolve().parents[2] / 'templates' / 'print_jobs.html'
-)
+PRINT_JOBS_HTML = Path(__file__).resolve().parents[2] / 'templates' / 'print_jobs.html'
 
 CODES = ['046017510257772150J=p:\x1d93ynMO', '04601751025777215BHQnC\x1d93eQlA']
 PARAMS = dict(
@@ -40,30 +38,45 @@ def read_print_jobs_html() -> str:
 
 def test_stored_codes_are_returned_for_print():
     token = pj.store_codes_for_print(
-        CODES, user_id='u-1', product_id='p-1', template_id='t-1', first_box=1,
+        CODES,
+        user_id='u-1',
+        product_id='p-1',
+        template_id='t-1',
+        first_box=1,
     )
     assert pj.take_codes_for_print(token, **PARAMS) == CODES
 
 
 def test_token_is_one_time():
     token = pj.store_codes_for_print(
-        CODES, user_id='u-1', product_id='p-1', template_id='t-1', first_box=1,
+        CODES,
+        user_id='u-1',
+        product_id='p-1',
+        template_id='t-1',
+        first_box=1,
     )
     assert pj.take_codes_for_print(token, **PARAMS) == CODES
     # Повторно те же коды не выдаются: печать запросит новые у сервиса.
     assert pj.take_codes_for_print(token, **PARAMS) is None
 
 
-@pytest.mark.parametrize('override', [
-    {'user_id': 'u-2'},
-    {'product_id': 'p-2'},
-    {'template_id': 't-2'},
-    {'first_box': 5},
-    {'amount': 3},          # количество кодов не совпадает с печатью
-])
+@pytest.mark.parametrize(
+    'override',
+    [
+        {'user_id': 'u-2'},
+        {'product_id': 'p-2'},
+        {'template_id': 't-2'},
+        {'first_box': 5},
+        {'amount': 3},  # количество кодов не совпадает с печатью
+    ],
+)
 def test_mismatched_print_params_ignore_token(override):
     token = pj.store_codes_for_print(
-        CODES, user_id='u-1', product_id='p-1', template_id='t-1', first_box=1,
+        CODES,
+        user_id='u-1',
+        product_id='p-1',
+        template_id='t-1',
+        first_box=1,
     )
     params = {**PARAMS, **override}
     assert pj.take_codes_for_print(token, **params) is None
@@ -77,7 +90,11 @@ def test_unknown_or_empty_token_ignored():
 
 def test_expired_token_ignored(monkeypatch):
     token = pj.store_codes_for_print(
-        CODES, user_id='u-1', product_id='p-1', template_id='t-1', first_box=1,
+        CODES,
+        user_id='u-1',
+        product_id='p-1',
+        template_id='t-1',
+        first_box=1,
     )
     later = time.monotonic() + pj.CODES_TOKEN_TTL + 1
     monkeypatch.setattr(pj.time, 'monotonic', lambda: later)

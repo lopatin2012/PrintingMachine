@@ -90,10 +90,7 @@ def env_bool(name: str, default: bool = False) -> bool:
         return True
     if value in _FALSE_VALUES:
         return False
-    raise ConfigError(
-        f'{name} должно быть логическим (1/0, true/false, yes/no, on/off), '
-        f'получено {raw!r}'
-    )
+    raise ConfigError(f'{name} должно быть логическим (1/0, true/false, yes/no, on/off), получено {raw!r}')
 
 
 def env_list(name: str, default: tuple[str, ...] = ()) -> tuple[str, ...]:
@@ -127,7 +124,9 @@ ALLOWED_ORIGINS = env_list('ALLOWED_ORIGINS')
 
 SECRET_KEY = env_str('SECRET_KEY', '90d0574d11647998cfe986d20553fa00')
 ACCESS_TOKEN_EXPIRE_MINUTES = env_int(
-    'ACCESS_TOKEN_EXPIRE_MINUTES', 0, min_value=0,
+    'ACCESS_TOKEN_EXPIRE_MINUTES',
+    0,
+    min_value=0,
 )
 
 # ── Рендер превью ───────────────────────────────────────────────────────────
@@ -162,10 +161,13 @@ UIP_BLOCK_DRAFT = env_bool('UIP_BLOCK_DRAFT', False)
 DATAMATRIX_SERVICE_URL = env_str('DATAMATRIX_SERVICE_URL', '').rstrip('/')
 DATAMATRIX_SERVICE_TOKEN = env_str('DATAMATRIX_SERVICE_TOKEN', '')
 DATAMATRIX_SERVICE_TIMEOUT = env_float(
-    'DATAMATRIX_SERVICE_TIMEOUT', 10.0, min_value=0.0,
+    'DATAMATRIX_SERVICE_TIMEOUT',
+    10.0,
+    min_value=0.0,
 )
 CODES_SERVICE_URL = env_str(
-    'CODES_SERVICE_URL', 'http://127.0.0.1:8000',
+    'CODES_SERVICE_URL',
+    'http://127.0.0.1:8000',
 ).rstrip('/')
 CODES_SERVICE_TOKEN = env_str('CODES_SERVICE_TOKEN', DATAMATRIX_SERVICE_TOKEN)
 CODES_SERVICE_TIMEOUT = env_float('CODES_SERVICE_TIMEOUT', 10.0, min_value=0.0)
@@ -206,6 +208,4 @@ def tsc_mileage_per_label():
     try:
         return float(raw.strip())
     except ValueError as e:
-        raise ConfigError(
-            f'TSC_MILEAGE_PER_LABEL должно быть числом, получено {raw!r}'
-        ) from e
+        raise ConfigError(f'TSC_MILEAGE_PER_LABEL должно быть числом, получено {raw!r}') from e

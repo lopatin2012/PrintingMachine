@@ -11,6 +11,7 @@
     отправкой ^GFA и отдельными подключениями ~HS);
   * восстановление после partial format в начале обработки задания.
 """
+
 import asyncio
 import socket
 from datetime import date
@@ -30,10 +31,20 @@ from services.print_queue import PrinterQueue, PrintTask
 
 
 def _hs_line1(partial=False, formats='000', buffer_full=False):
-    fields = ['000', '0', '0', '0320', formats,
-              '1' if buffer_full else '0', '0',
-              '1' if partial else '0',
-              '000', '0', '0', '0']
+    fields = [
+        '000',
+        '0',
+        '0',
+        '0320',
+        formats,
+        '1' if buffer_full else '0',
+        '0',
+        '1' if partial else '0',
+        '000',
+        '0',
+        '0',
+        '0',
+    ]
     return ','.join(fields)
 
 
@@ -46,9 +57,15 @@ def _hs_response(partial=False, formats='000', buffer_full=False):
     line2 = _hs_line2()
     line3 = '000,0,0,0,0,0,0,0,00000000,0,000'
     return (
-        b'\x02' + line1.encode() + b'\x03\r\n'
-        + b'\x02' + line2.encode() + b'\x03\r\n'
-        + b'\x02' + line3.encode() + b'\x03\r\n'
+        b'\x02'
+        + line1.encode()
+        + b'\x03\r\n'
+        + b'\x02'
+        + line2.encode()
+        + b'\x03\r\n'
+        + b'\x02'
+        + line3.encode()
+        + b'\x03\r\n'
     )
 
 
@@ -126,7 +143,7 @@ def test_parse_zebra_hs_without_partial_format():
 
 def test_read_zebra_hs_response_reads_all_three_blocks_and_restores_timeout():
     response = _hs_response(partial=True)
-    first_two, third = response[:response.rfind(b'\x02')], response[response.rfind(b'\x02'):]
+    first_two, third = response[: response.rfind(b'\x02')], response[response.rfind(b'\x02') :]
     sock = FakeSocket(recv_chunks=[first_two, third])
     sock.timeout = 15.0
 
@@ -142,7 +159,7 @@ def test_read_zebra_hs_response_reads_all_three_blocks_and_restores_timeout():
 
 def test_status_on_socket_reads_all_three_blocks_and_restores_timeout():
     response = _hs_response(partial=True, formats='007', buffer_full=True)
-    first_two, third = response[:response.rfind(b'\x02')], response[response.rfind(b'\x02'):]
+    first_two, third = response[: response.rfind(b'\x02')], response[response.rfind(b'\x02') :]
     sock = FakeSocket(hs_response=response, recv_chunks=[first_two, third])
     sock.timeout = 15.0
 
@@ -158,7 +175,7 @@ def test_status_on_socket_reads_all_three_blocks_and_restores_timeout():
 
 def test_check_printer_status_reads_all_three_blocks(monkeypatch):
     response = _hs_response(partial=True, formats='003')
-    first_two, third = response[:response.rfind(b'\x02')], response[response.rfind(b'\x02'):]
+    first_two, third = response[: response.rfind(b'\x02')], response[response.rfind(b'\x02') :]
     fake_sock = FakeSocket(recv_chunks=[first_two, third])
     created = []
 
@@ -182,7 +199,8 @@ def test_check_printer_status_reads_all_three_blocks(monkeypatch):
 def test_recover_partial_format_sends_close_sequence(monkeypatch):
     fake_sock = FakeSocket()
     monkeypatch.setattr(
-        socket, 'create_connection',
+        socket,
+        'create_connection',
         lambda address, timeout=None: fake_sock,
     )
     monkeypatch.setattr('helpers.printers.time.sleep', lambda _s: None)
@@ -237,10 +255,8 @@ def test_wait_for_formats_consumption_uses_same_socket_and_waits_buffer_full(mon
     task = _queue_task()
     sock = object()
     statuses = [
-        {'ok': True, 'paused': False, 'partial_format': False,
-         'buffer_full': True, 'formats_in_buffer': '000'},
-        {'ok': True, 'paused': False, 'partial_format': False,
-         'buffer_full': False, 'formats_in_buffer': '000'},
+        {'ok': True, 'paused': False, 'partial_format': False, 'buffer_full': True, 'formats_in_buffer': '000'},
+        {'ok': True, 'paused': False, 'partial_format': False, 'buffer_full': False, 'formats_in_buffer': '000'},
     ]
     calls = []
 
@@ -264,8 +280,7 @@ def test_wait_for_formats_consumption_raises_on_partial_format(monkeypatch):
     task = _queue_task()
 
     async def fake_query(self, task_arg, sock_arg, timeout=1.0):
-        return {'ok': True, 'paused': False, 'partial_format': True,
-                'buffer_full': False, 'formats_in_buffer': '000'}
+        return {'ok': True, 'paused': False, 'partial_format': True, 'buffer_full': False, 'formats_in_buffer': '000'}
 
     monkeypatch.setattr(PrinterQueue, '_query_status', fake_query)
 

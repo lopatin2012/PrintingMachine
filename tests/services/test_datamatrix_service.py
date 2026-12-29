@@ -63,34 +63,45 @@ def _run(coro):
 
 def test_fetch_returns_codes():
     _FakeClient.response = _FakeResponse(
-        {'is_error': False, 'uuid_product': 'u-1', 'count': 2,
-         'codes': ['c1', 'c2']},
+        {'is_error': False, 'uuid_product': 'u-1', 'count': 2, 'codes': ['c1', 'c2']},
     )
-    codes = _run(fetch_datamatrix_codes_by_uuid(
-        external_uuid='u-1', amount_codes=2,
-    ))
+    codes = _run(
+        fetch_datamatrix_codes_by_uuid(
+            external_uuid='u-1',
+            amount_codes=2,
+        )
+    )
     assert codes == ['c1', 'c2']
     assert _FakeClient.last_get['params'] == {
-        'uuid_product': 'u-1', 'amount_codes': 2,
+        'uuid_product': 'u-1',
+        'amount_codes': 2,
     }
-    assert _FakeClient.last_get['url'].endswith(
-        '/codes/api/get_codes_for_printer_by_product_uuid/'
-    )
+    assert _FakeClient.last_get['url'].endswith('/codes/api/get_codes_for_printer_by_product_uuid/')
 
 
 def test_fetch_issued_adds_flag():
     _FakeClient.response = _FakeResponse({'is_error': False, 'codes': []})
-    _run(fetch_datamatrix_codes_by_uuid(
-        external_uuid='u-1', amount_codes=1, issued=True,
-    ))
+    _run(
+        fetch_datamatrix_codes_by_uuid(
+            external_uuid='u-1',
+            amount_codes=1,
+            issued=True,
+        )
+    )
     assert _FakeClient.last_get['params']['issued'] == '1'
 
 
 def test_fetch_empty_codes_is_ok():
     _FakeClient.response = _FakeResponse({'is_error': False, 'codes': []})
-    assert _run(fetch_datamatrix_codes_by_uuid(
-        external_uuid='u-1', amount_codes=5,
-    )) == []
+    assert (
+        _run(
+            fetch_datamatrix_codes_by_uuid(
+                external_uuid='u-1',
+                amount_codes=5,
+            )
+        )
+        == []
+    )
 
 
 def test_fetch_service_error_raises():
@@ -98,9 +109,12 @@ def test_fetch_service_error_raises():
         {'is_error': True, 'message': 'Продукт не найден'},
     )
     with pytest.raises(DatamatrixServiceError, match='Продукт не найден'):
-        _run(fetch_datamatrix_codes_by_uuid(
-            external_uuid='u-1', amount_codes=1,
-        ))
+        _run(
+            fetch_datamatrix_codes_by_uuid(
+                external_uuid='u-1',
+                amount_codes=1,
+            )
+        )
 
 
 def test_fetch_http_error_uses_service_message():
@@ -109,32 +123,46 @@ def test_fetch_http_error_uses_service_message():
         status_code=404,
     )
     with pytest.raises(DatamatrixServiceError, match='не найден'):
-        _run(fetch_datamatrix_codes_by_uuid(
-            external_uuid='u-1', amount_codes=1,
-        ))
+        _run(
+            fetch_datamatrix_codes_by_uuid(
+                external_uuid='u-1',
+                amount_codes=1,
+            )
+        )
 
 
 def test_fetch_http_error_without_message():
-    _FakeClient.response = _FakeResponse(raise_exc=ValueError('not json'),
-                                         status_code=500)
+    _FakeClient.response = _FakeResponse(raise_exc=ValueError('not json'), status_code=500)
     with pytest.raises(DatamatrixServiceError, match='HTTP 500'):
-        _run(fetch_datamatrix_codes_by_uuid(
-            external_uuid='u-1', amount_codes=1,
-        ))
+        _run(
+            fetch_datamatrix_codes_by_uuid(
+                external_uuid='u-1',
+                amount_codes=1,
+            )
+        )
 
 
 def test_fetch_empty_uuid_raises_without_request():
     with pytest.raises(DatamatrixServiceError):
-        _run(fetch_datamatrix_codes_by_uuid(
-            external_uuid='   ', amount_codes=1,
-        ))
+        _run(
+            fetch_datamatrix_codes_by_uuid(
+                external_uuid='   ',
+                amount_codes=1,
+            )
+        )
     assert _FakeClient.last_get is None
 
 
 def test_fetch_zero_amount_returns_empty_without_request():
-    assert _run(fetch_datamatrix_codes_by_uuid(
-        external_uuid='u-1', amount_codes=0,
-    )) == []
+    assert (
+        _run(
+            fetch_datamatrix_codes_by_uuid(
+                external_uuid='u-1',
+                amount_codes=0,
+            )
+        )
+        == []
+    )
     assert _FakeClient.last_get is None
 
 
@@ -150,9 +178,12 @@ def test_fetch_returns_codes_unchanged():
     _FakeClient.response = _FakeResponse(
         {'is_error': False, 'codes': [GS1_CODE]},
     )
-    codes = _run(fetch_datamatrix_codes_by_uuid(
-        external_uuid='u-1', amount_codes=1,
-    ))
+    codes = _run(
+        fetch_datamatrix_codes_by_uuid(
+            external_uuid='u-1',
+            amount_codes=1,
+        )
+    )
     assert codes == [GS1_CODE]
 
 
