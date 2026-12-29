@@ -13,7 +13,10 @@ from database import DB_HOST, DB_PASSWORD, DB_PORT, DB_USER
 def temp_database():
     """Временная пустая БД на том же PostgreSQL; дропается после теста."""
     base = dict(
-        user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=int(DB_PORT),
+        user=DB_USER,
+        password=DB_PASSWORD,
+        host=DB_HOST,
+        port=int(DB_PORT),
     )
     try:
         admin = psycopg2.connect(dbname='postgres', **base)

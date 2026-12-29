@@ -10,9 +10,11 @@ from helpers.printer_drivers import printer_type_label as _driver_type_label
 
 templates = Jinja2Templates(directory=BASE_DIR / 'templates')
 
+
 # Форматирование даты.
 def format_datetime(value: datetime, format: str = '%d.%m.%Y %H:%M'):
     return value.strftime(format) if value else ''
+
 
 def printer_type_label(value) -> str:
     """Название типа принтера для отображения — из реестра драйверов.
@@ -21,12 +23,14 @@ def printer_type_label(value) -> str:
     """
     return _driver_type_label(value)
 
+
 def build_pagination_url(page: int, params: dict = None, endpoint: str = 'products') -> str:
     """Генерация ссылок пагинации"""
     query_params = params.copy() if page else {}
     query_params['page'] = page
     query_string = urlencode({k: v for k, v in query_params.items() if v is not None})
     return f'/{endpoint}?{query_string}' if query_string else f'/{endpoint}'
+
 
 templates.env.filters['format_datetime'] = format_datetime
 templates.env.filters['printer_type_label'] = printer_type_label

@@ -1,4 +1,5 @@
 """Выбор шаблона печати: публичный список и template_id в выдаче ZPL."""
+
 import asyncio
 from datetime import date
 from uuid import uuid4
@@ -54,16 +55,18 @@ def _template(product: Product, *, name: str = 'Шаблон', code: str = '^XA^
 
 
 def _response(db: _FakeDB, product: Product, template_id=None):
-    return asyncio.run(_build_zpl_response(
-        db,
-        product,
-        label_type='group',
-        batch_number='01',
-        marking_date=date(2026, 11, 16),
-        first_box=1,
-        printer_id=None,
-        template_id=template_id,
-    ))
+    return asyncio.run(
+        _build_zpl_response(
+            db,
+            product,
+            label_type='group',
+            batch_number='01',
+            marking_date=date(2026, 11, 16),
+            first_box=1,
+            printer_id=None,
+            template_id=template_id,
+        )
+    )
 
 
 def test_template_id_selects_exact_template():
@@ -87,17 +90,19 @@ def test_unknown_template_id_returns_404():
 def test_expiration_date_from_task_overrides_calculation():
     product = _product()
     template = _template(product)
-    response = asyncio.run(_build_zpl_response(
-        _FakeDB(template),
-        product,
-        label_type='group',
-        batch_number='01',
-        marking_date=date(2026, 11, 16),
-        first_box=1,
-        printer_id=None,
-        template_id=None,
-        expiration_date=date(2026, 12, 11),
-    ))
+    response = asyncio.run(
+        _build_zpl_response(
+            _FakeDB(template),
+            product,
+            label_type='group',
+            batch_number='01',
+            marking_date=date(2026, 11, 16),
+            first_box=1,
+            printer_id=None,
+            template_id=None,
+            expiration_date=date(2026, 12, 11),
+        )
+    )
 
     assert response['expiration_date'] == '2026-12-11'
 

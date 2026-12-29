@@ -39,6 +39,7 @@ SECOND_CODE = '0104601751020529215TsqZb\x1d93wdcS'
 
 # ── Разбор файла ────────────────────────────────────────────────────────────
 
+
 def test_parse_txt_utf8_bom_crlf_and_blank_lines():
     raw = '\ufeff' + CODE + '\r\n\r\n' + SECOND_CODE + '\r\n'
     parsed = parse_codes_file(raw.encode('utf-8'), 'codes.txt')
@@ -91,11 +92,7 @@ def test_parse_rejects_binary_file():
 
 
 def test_parse_csv_header_and_semicolon():
-    raw = (
-        'Код;GTIN;Количество\n'
-        f'{CODE};04601751028662;1\n'
-        f'{SECOND_CODE};04601751020529;2\n'
-    )
+    raw = f'Код;GTIN;Количество\n{CODE};04601751028662;1\n{SECOND_CODE};04601751020529;2\n'
     parsed = parse_codes_file(raw.encode('utf-8'), 'codes.csv')
 
     assert parsed.codes == [CODE, SECOND_CODE]
@@ -145,10 +142,9 @@ def test_parse_only_header_and_blanks_raises():
 
 # ── Раскладка и ZPL ─────────────────────────────────────────────────────────
 
+
 def test_validate_layout_normalizes_numbers():
-    layout = validate_layout(
-        LabelLayout(width_mm='58', height_mm='40', module_dots='6', dpi='203')
-    )
+    layout = validate_layout(LabelLayout(width_mm='58', height_mm='40', module_dots='6', dpi='203'))
     assert layout.width_mm == 58.0
     assert layout.module_dots == 6
 
@@ -215,8 +211,12 @@ def test_offset_is_clamped_to_label_bounds():
     # Этикетка впритык: символ 144×144 точки при поле 160×160, смещать
     # разрешено только на 8 точек в каждую сторону.
     layout = LabelLayout(
-        width_mm=20, height_mm=20, module_dots=6,
-        offset_x_mm=200, offset_y_mm=-200, dpi=203,
+        width_mm=20,
+        height_mm=20,
+        module_dots=6,
+        offset_x_mm=200,
+        offset_y_mm=-200,
+        dpi=203,
     )
     _zpl, geometry = build_label_zpl(CODE, layout)
 
@@ -231,12 +231,8 @@ def test_offset_is_clamped_to_label_bounds():
 def test_positive_and_negative_offsets_move_symbol():
     base = LabelLayout(width_mm=58, height_mm=40, module_dots=6, dpi=203)
     _zpl, center = build_label_zpl(CODE, base)
-    _zpl, right = build_label_zpl(
-        CODE, LabelLayout(width_mm=58, height_mm=40, module_dots=6, offset_x_mm=3, dpi=203)
-    )
-    _zpl, left = build_label_zpl(
-        CODE, LabelLayout(width_mm=58, height_mm=40, module_dots=6, offset_x_mm=-3, dpi=203)
-    )
+    _zpl, right = build_label_zpl(CODE, LabelLayout(width_mm=58, height_mm=40, module_dots=6, offset_x_mm=3, dpi=203))
+    _zpl, left = build_label_zpl(CODE, LabelLayout(width_mm=58, height_mm=40, module_dots=6, offset_x_mm=-3, dpi=203))
 
     assert right.x_dots > center.x_dots
     assert left.x_dots < center.x_dots
@@ -257,16 +253,13 @@ def test_empty_code_rejected():
 
 def test_matrix_to_gfa_matches_data_to_gfa():
     matrix = encode_datamatrix(CODE)
-    from_matrix = datamatrix_matrix_to_zpl_gfa(
-        matrix, origin_x=10, origin_y=20, module_dots=6, quiet_zone=2
-    )
-    from_data = datamatrix_to_zpl_gfa(
-        CODE, origin_x=10, origin_y=20, module_dots=6, quiet_zone=2
-    )
+    from_matrix = datamatrix_matrix_to_zpl_gfa(matrix, origin_x=10, origin_y=20, module_dots=6, quiet_zone=2)
+    from_data = datamatrix_to_zpl_gfa(CODE, origin_x=10, origin_y=20, module_dots=6, quiet_zone=2)
     assert from_matrix == from_data
 
 
 # ── Превью ──────────────────────────────────────────────────────────────────
+
 
 def test_preview_png_has_label_size_and_decodes():
     layout = LabelLayout(width_mm=58, height_mm=40, module_dots=6, dpi=203)
@@ -277,12 +270,14 @@ def test_preview_png_has_label_size_and_decodes():
     assert image.mode == 'RGB'
 
     # Символ нарисован в тех же координатах, что и при печати.
-    symbol_area = image.crop((
-        geometry.x_dots,
-        geometry.y_dots,
-        geometry.x_dots + geometry.symbol_width_dots,
-        geometry.y_dots + geometry.symbol_height_dots,
-    ))
+    symbol_area = image.crop(
+        (
+            geometry.x_dots,
+            geometry.y_dots,
+            geometry.x_dots + geometry.symbol_width_dots,
+            geometry.y_dots + geometry.symbol_height_dots,
+        )
+    )
     assert symbol_area.convert('L').getextrema()[0] < 128
     decoded = dmtx_decode(symbol_area.convert('L'))
     assert decoded, 'превью должно читаться как DataMatrix'
@@ -292,12 +287,11 @@ def test_preview_png_has_label_size_and_decodes():
 
 def test_preview_rejects_too_large_symbol():
     with pytest.raises(LabelLayoutError):
-        render_label_preview_png(
-            CODE, LabelLayout(width_mm=5, height_mm=5, module_dots=20)
-        )
+        render_label_preview_png(CODE, LabelLayout(width_mm=5, height_mm=5, module_dots=20))
 
 
 # ── Проверка кодов и очередь печати ─────────────────────────────────────────
+
 
 def test_find_unencodable_code_returns_none_for_valid_codes():
     assert find_unencodable_code([CODE, SECOND_CODE]) is None
@@ -372,4 +366,5 @@ def test_build_box_zpl_rejects_empty_code():
 
 if __name__ == '__main__':
     import pytest
+
     pytest.main([__file__, '-v'])

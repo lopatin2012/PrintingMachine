@@ -59,9 +59,9 @@ def test_query_data_used_for_missing_fields():
         current_box=7,
         uip_include_batch=True,
     )
-    assert '260305' in zpl          # marking_date YYMMDD
-    assert '050326' in zpl          # batch = marking_date DDMMYY
-    assert '00007' in zpl           # current_box 5 знаков
+    assert '260305' in zpl  # marking_date YYMMDD
+    assert '050326' in zpl  # batch = marking_date DDMMYY
+    assert '00007' in zpl  # current_box 5 знаков
 
 
 def test_expiration_computed_from_product():
@@ -72,7 +72,7 @@ def test_expiration_computed_from_product():
         marking_date=date(2026, 3, 5),
         current_box=1,
     )
-    assert '260315' in zpl          # 05.03.2026 + 10 дней = 15.03.2026
+    assert '260315' in zpl  # 05.03.2026 + 10 дней = 15.03.2026
 
 
 def test_xz_appended_when_missing():

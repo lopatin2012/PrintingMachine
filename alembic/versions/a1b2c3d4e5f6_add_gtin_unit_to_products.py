@@ -5,6 +5,7 @@ Revises: fe21ba439272
 Create Date: 2026-08-14 12:00:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -23,7 +24,9 @@ def upgrade() -> None:
     # GTIN единицы продукции (для УИП/DataMatrix).
     op.add_column(
         'products',
-        sa.Column('gtin_unit', sa.String(length=50), nullable=True, comment='GTIN единицы продукции (для УИП/DataMatrix)'),
+        sa.Column(
+            'gtin_unit', sa.String(length=50), nullable=True, comment='GTIN единицы продукции (для УИП/DataMatrix)'
+        ),
     )
     op.create_unique_constraint('uq_products_gtin_unit', 'products', ['gtin_unit'])
 

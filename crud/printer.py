@@ -17,25 +17,19 @@ class PrinterCRUD(BaseCRUD[Printer, PrinterCreate, PrinterUpdate]):
     async def get_by_name(self, db: AsyncSession, name: str):
         """Получить по имена"""
 
-        result = await db.execute(
-            select(self.model).where(self.model.name == name)
-        )
+        result = await db.execute(select(self.model).where(self.model.name == name))
 
         return result.scalar_one_or_none()
 
     async def get_by_ip(self, db: AsyncSession, ip_address: str):
         """Получить по ip адресу"""
 
-        result = await db.execute(
-            select(self.model).where(self.model.ip_address == ip_address)
-        )
+        result = await db.execute(select(self.model).where(self.model.ip_address == ip_address))
 
         return result.scalar_one_or_none()
 
     async def get_printers_by_line(self, db: AsyncSession, line_id: UUID):
         """Получить все принтеры линии"""
-        result = await db.execute(
-            select(self.model).where(self.model.line_id == line_id)
-        )
+        result = await db.execute(select(self.model).where(self.model.line_id == line_id))
 
         return result.scalars().all()

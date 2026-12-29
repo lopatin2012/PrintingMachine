@@ -7,9 +7,7 @@
 
 from pathlib import Path
 
-TEMPLATES_HTML = (
-    Path(__file__).resolve().parents[2] / 'templates' / 'templates.html'
-)
+TEMPLATES_HTML = Path(__file__).resolve().parents[2] / 'templates' / 'templates.html'
 
 
 def read_templates_html() -> str:

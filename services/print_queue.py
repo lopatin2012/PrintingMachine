@@ -64,6 +64,7 @@ def rasterize_datamatrix(zpl: str) -> str:
         return zpl
     return rasterized if replaced else zpl
 
+
 # Прогресс (printed_count) фиксируется в БД ПЕРЕД отправкой пачки с запасом
 # вперёд (i + batch_size): при обрыве/рестарте остаток пачки пропускается
 # (сдвиг вперёд), а не печатается повторно — дубли кодов DataMatrix
@@ -79,9 +80,9 @@ MAX_RECONNECT_ATTEMPTS = 10
 # приостанавливаем отправку, ждём снижения до целевого уровня и продолжаем.
 # Так принтер никогда не остаётся без этикеток и при этом не «захлёбывается»
 # командами (что лишает его реакции на отмену печати).
-BUFFER_CHECK_INTERVAL = 1.0     # как часто проверять уровень буфера, секунд
-BUFFER_MAX_LEVEL = 100          # Zebra: форматов в буфере (~HS eee), при которых стоп
-BUFFER_TARGET_LEVEL = 60        # Zebra: запас, при котором возобновляем отправку
+BUFFER_CHECK_INTERVAL = 1.0  # как часто проверять уровень буфера, секунд
+BUFFER_MAX_LEVEL = 100  # Zebra: форматов в буфере (~HS eee), при которых стоп
+BUFFER_TARGET_LEVEL = 60  # Zebra: запас, при котором возобновляем отправку
 # Сколько секунд ждать снижения буфера до целевого уровня, прежде чем сдаться.
 BUFFER_WAIT_MAX_SECONDS = 60
 
@@ -163,23 +164,16 @@ def build_box_zpl(task: PrintTask, index: int, prepared_code: str) -> str:
             raise RuntimeError('Для задания из файла не задана раскладка этикетки')
         if not (0 <= index < len(task.file_codes)):
             raise RuntimeError(
-                f'Нет DataMatrix-кода для этикетки №{index + 1} — печать '
-                f'остановлена, чтобы не печатать пустые стикеры'
+                f'Нет DataMatrix-кода для этикетки №{index + 1} — печать остановлена, чтобы не печатать пустые стикеры'
             )
         try:
             zpl, _geometry = build_label_zpl(task.file_codes[index], task.label_layout)
         except (CodesFileError, LabelLayoutError) as e:
-            raise RuntimeError(
-                f'DataMatrix для этикетки №{index + 1} не создан: {e}'
-            ) from e
+            raise RuntimeError(f'DataMatrix для этикетки №{index + 1} не создан: {e}') from e
         except Exception as e:  # noqa: BLE001 - любой сбой рендера не должен дать пустой стикер
-            raise RuntimeError(
-                f'DataMatrix для этикетки №{index + 1} не закодирован: {e}'
-            ) from e
+            raise RuntimeError(f'DataMatrix для этикетки №{index + 1} не закодирован: {e}') from e
         if '^GFA,' not in zpl:
-            raise RuntimeError(
-                f'Этикетка №{index + 1} получилась пустой — печать остановлена'
-            )
+            raise RuntimeError(f'Этикетка №{index + 1} получилась пустой — печать остановлена')
         return zpl
 
     box_zpl = substitute_placeholders(
@@ -192,10 +186,7 @@ def build_box_zpl(task: PrintTask, index: int, prepared_code: str) -> str:
         gtin_unit=task.gtin_unit,
         article=task.article,
         uip_include_batch=task.uip_include_batch,
-        datamatrix=(
-            task.datamatrix_codes[index]
-            if index < len(task.datamatrix_codes) else ''
-        ),
+        datamatrix=(task.datamatrix_codes[index] if index < len(task.datamatrix_codes) else ''),
         mark_uip=True,
     )
     # DataMatrix печатаем растром (^GF) нашим рендерером, а не отдаём ^BX на
@@ -238,10 +229,7 @@ class PrinterQueue:
         if self._running:
             return
         self._running = True
-        logger.info(
-            "Очередь печати запущена: воркер на каждый принтер создаётся "
-            "автоматически при постановке задания"
-        )
+        logger.info("Очередь печати запущена: воркер на каждый принтер создаётся автоматически при постановке задания")
 
     async def stop(self):
         self._running = False
@@ -266,17 +254,12 @@ class PrinterQueue:
         restored: list[PrintTask] = []
         try:
             result = await db.execute(
-                select(PrintJob)
-                .where(PrintJob.status.in_(('pending', 'processing')))
-                .order_by(PrintJob.created_at)
+                select(PrintJob).where(PrintJob.status.in_(('pending', 'processing'))).order_by(PrintJob.created_at)
             )
             jobs = result.scalars().all()
             for job in jobs:
                 if not job.task_payload:
-                    message = (
-                        'Не удалось восстановить задание после перезапуска: '
-                        'нет сохранённых параметров'
-                    )
+                    message = 'Не удалось восстановить задание после перезапуска: нет сохранённых параметров'
                     job.status = 'failed'
                     job.error_message = message
                     logger.warning('Задание %s: %s', job.id, message)
@@ -284,9 +267,7 @@ class PrinterQueue:
                 try:
                     task = deserialize_task_payload(job.task_payload)
                 except TaskPayloadError as e:
-                    message = (
-                        f'Не удалось восстановить задание после перезапуска: {e}'
-                    )
+                    message = f'Не удалось восстановить задание после перезапуска: {e}'
                     job.status = 'failed'
                     job.error_message = message[:500]
                     logger.error('Задание %s: %s', job.id, message)
@@ -301,7 +282,8 @@ class PrinterQueue:
             await self.enqueue(task)
         if restored:
             logger.info(
-                'Восстановлено заданий после перезапуска: %d', len(restored),
+                'Восстановлено заданий после перезапуска: %d',
+                len(restored),
             )
         return len(restored)
 
@@ -316,7 +298,9 @@ class PrinterQueue:
         self._ensure_worker(key)
         logger.info(
             "Задание %s добавлено в очередь принтера %s (размер: %d)",
-            task.job_id, key, queue.qsize(),
+            task.job_id,
+            key,
+            queue.qsize(),
         )
 
     def _ensure_worker(self, key: str):
@@ -331,17 +315,16 @@ class PrinterQueue:
         task = self._active_tasks.get(str(job_id))
         if task:
             task.max_retries = -1  # флаг отмены
-            await self._cancel_printer_queue(
-                task.printer_ip, task.printer_port, task.printer_type)
+            await self._cancel_printer_queue(task.printer_ip, task.printer_port, task.printer_type)
             logger.info("Задание %s помечено как отменённое", job_id)
             return True
         return False
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
 
-    async def _cancel_printer_queue(self, printer_ip: str, printer_port: int,
-                                    printer_type: str = 'zebra') -> bool:
+    async def _cancel_printer_queue(self, printer_ip: str, printer_port: int, printer_type: str = 'zebra') -> bool:
         """Очистить очередь принтера (Zebra ~JA / TSC CLS).
 
         Выполняется в отдельном потоке — сетевой вызов не должен блокировать
@@ -353,7 +336,9 @@ class PrinterQueue:
         else:
             logger.warning(
                 "Не удалось очистить очередь принтера %s:%d: %s",
-                printer_ip, printer_port, result.get('error'),
+                printer_ip,
+                printer_port,
+                result.get('error'),
             )
         return result.get('success', False)
 
@@ -399,7 +384,8 @@ class PrinterQueue:
                     await queue.put(task)
                     logger.warning(
                         "Задание %s возвращено в очередь (попытка %d)",
-                        task.job_id, task.retries,
+                        task.job_id,
+                        task.retries,
                     )
                 else:
                     await self._mark_job_failed(task.job_id, str(e), task.printed_count)
@@ -446,9 +432,7 @@ class PrinterQueue:
                 await db.commit()
                 logger.error('Задание %s: %s', job_id_str, message)
                 return
-            problem = await asyncio.to_thread(
-                find_unencodable_code, task.file_codes, task.label_layout
-            )
+            problem = await asyncio.to_thread(find_unencodable_code, task.file_codes, task.label_layout)
             if problem:
                 index, reason = problem
                 message = (
@@ -480,8 +464,7 @@ class PrinterQueue:
                 return
 
             status = await check_printer_status_async(
-                task.printer_ip, task.printer_port, task.printer_type,
-                timeout=2.0
+                task.printer_ip, task.printer_port, task.printer_type, timeout=2.0
             )
 
             if not status.get('ok'):
@@ -496,7 +479,9 @@ class PrinterQueue:
                 wait = min(2 ** (unreachable_waits - 1), 30)
                 logger.warning(
                     "Принтер %s недоступен, повтор через %dс (ожидание %d)...",
-                    printer_addr, wait, unreachable_waits,
+                    printer_addr,
+                    wait,
+                    unreachable_waits,
                 )
                 await asyncio.sleep(wait)
                 continue
@@ -524,14 +509,17 @@ class PrinterQueue:
                 logger.warning(
                     "Принтер %s: обнаружен незавершённый формат (partial format), "
                     "пересинхронизирую поток (попытка %d)...",
-                    printer_addr, partial_recoveries,
+                    printer_addr,
+                    partial_recoveries,
                 )
                 recovery = await recover_partial_format_async(
-                    task.printer_ip, task.printer_port,
+                    task.printer_ip,
+                    task.printer_port,
                 )
                 if recovery.get('success'):
                     logger.info(
-                        "Принтер %s: пересинхронизация формата отправлена", printer_addr,
+                        "Принтер %s: пересинхронизация формата отправлена",
+                        printer_addr,
                     )
                 await asyncio.sleep(0.2)
                 continue
@@ -549,16 +537,18 @@ class PrinterQueue:
                     return
                 if reconnect_count > MAX_RECONNECT_ATTEMPTS:
                     raise RuntimeError(
-                        f"Задание {job_id_str}: {MAX_RECONNECT_ATTEMPTS + 1} "
-                        f"сетевых сбоев подряд, печать прервана"
+                        f"Задание {job_id_str}: {MAX_RECONNECT_ATTEMPTS + 1} сетевых сбоев подряд, печать прервана"
                     ) from e
-                wait = min(2 ** reconnect_count, 30)
+                wait = min(2**reconnect_count, 30)
                 logger.warning(
                     "Сетевая ошибка при печати %s (повтор %d): %s. "
                     "Продолжаем со следующей этикетки (недоотправленная "
                     "пропущена, без повтора — чтобы избежать дубля); "
                     "новое подключение через %dс...",
-                    job_id_str, reconnect_count, e, wait,
+                    job_id_str,
+                    reconnect_count,
+                    e,
+                    wait,
                 )
                 await asyncio.sleep(wait)
 
@@ -571,8 +561,7 @@ class PrinterQueue:
                 return
             await asyncio.sleep(2.0)
             status = await check_printer_status_async(
-                task.printer_ip, task.printer_port, task.printer_type,
-                timeout=1.0
+                task.printer_ip, task.printer_port, task.printer_type, timeout=1.0
             )
             if status.get('ok') and not status.get('paused'):
                 logger.info("Принтер %s возобновил работу", printer_addr)
@@ -622,38 +611,42 @@ class PrinterQueue:
         if not batch_mode:
             sock = await asyncio.to_thread(
                 socket.create_connection,
-                (task.printer_ip, task.printer_port), 10,
+                (task.printer_ip, task.printer_port),
+                10,
             )
         try:
             if start_index == 0:
                 if batch_mode:
                     # Очистка очереди отдельным коротким подключением.
-                    await clear_printer_queue_async(
-                        task.printer_ip, task.printer_port, task.printer_type)
+                    await clear_printer_queue_async(task.printer_ip, task.printer_port, task.printer_type)
                     # Даём принтеру обработать очистку (0.3с мало — 1с надёжно).
                     await asyncio.sleep(TSC_CLEAR_SETTLE)
                     # База пробега — свежее подключение работает.
                     if driver.mileage_gate:
                         for _attempt in range(3):
-                            task.tsc_mileage_start = await asyncio.to_thread(
-                                driver.mileage,
-                                task.printer_ip, task.printer_port,
-                                TSC_MILEAGE_TIMEOUT) or 0
+                            task.tsc_mileage_start = (
+                                await asyncio.to_thread(
+                                    driver.mileage, task.printer_ip, task.printer_port, TSC_MILEAGE_TIMEOUT
+                                )
+                                or 0
+                            )
                             if task.tsc_mileage_start:
                                 break
                             await asyncio.sleep(1)
                         if not task.tsc_mileage_start:
                             logger.warning(
-                                "%s %s:%d: не удалось получить базовый пробег — "
-                                "контроль очереди по пробегу отключён",
-                                driver.label, task.printer_ip, task.printer_port,
+                                "%s %s:%d: не удалось получить базовый пробег — контроль очереди по пробегу отключён",
+                                driver.label,
+                                task.printer_ip,
+                                task.printer_port,
                             )
                 else:
                     await asyncio.to_thread(sock.sendall, driver.clear_cmd)
             else:
                 logger.info(
                     "Задание %s: докачка с коробки %d без очистки очереди принтера",
-                    task.job_id, task.first_box + start_index,
+                    task.job_id,
+                    task.first_box + start_index,
                 )
 
             if persistent_batch:
@@ -663,7 +656,8 @@ class PrinterQueue:
                 # между отправкой ^GFA и отдельными подключениями статуса.
                 sock = await asyncio.to_thread(
                     socket.create_connection,
-                    (task.printer_ip, task.printer_port), 10,
+                    (task.printer_ip, task.printer_port),
+                    10,
                 )
                 sock.settimeout(TSC_SEND_TIMEOUT)
 
@@ -677,7 +671,9 @@ class PrinterQueue:
                     logger.warning(
                         "%s %s:%d: не удалось вычислить длину этикетки (нет ^LL / "
                         "TSC_MILEAGE_PER_LABEL) — гейт очереди отключён",
-                        driver.label, task.printer_ip, task.printer_port,
+                        driver.label,
+                        task.printer_ip,
+                        task.printer_port,
                     )
 
             for i in range(start_index, task.boxes_count):
@@ -691,12 +687,10 @@ class PrinterQueue:
                             # Начало логической пачки: гейт очереди по ~HS
                             # на том же рабочем сокете (упорядоченный барьер
                             # после уже отправленных полных форматов).
-                            await self._wait_for_batch_gate(
-                                task, i, driver, label_inches, sock=sock)
+                            await self._wait_for_batch_gate(task, i, driver, label_inches, sock=sock)
                             # Резервируем прогресс на всю пачку ОДНИМ коммитом:
                             # при обрыве остаток пачки пропускается (без дублей).
-                            await self._reserve_progress(
-                                task, job, db, i + task.batch_size)
+                            await self._reserve_progress(task, job, db, i + task.batch_size)
                     elif batch_conn is None:
                         # Начало новой пачки. Гейт очереди выполняется ТОЛЬКО
                         # здесь — когда соединение принтера закрыто (опрос
@@ -707,12 +701,11 @@ class PrinterQueue:
                         await self._wait_for_batch_gate(task, i, driver, label_inches)
                         # Пачка: своё подключение на batch_size этикеток.
                         batch_conn = await asyncio.to_thread(
-                            socket.create_connection,
-                            (task.printer_ip, task.printer_port), 10)
+                            socket.create_connection, (task.printer_ip, task.printer_port), 10
+                        )
                         batch_conn.settimeout(TSC_SEND_TIMEOUT)
                         labels_in_batch = 0
-                        await self._reserve_progress(
-                            task, job, db, i + task.batch_size)
+                        await self._reserve_progress(task, job, db, i + task.batch_size)
                 else:
                     # Непрерывный режим (драйверы без batch_send): контроль
                     # буфера по числу форматов (~HS eee) раз в секунду.
@@ -727,8 +720,7 @@ class PrinterQueue:
                 label_bytes = box_zpl.encode('utf-8')
 
                 send_sock = sock if (not batch_mode or persistent_batch) else batch_conn
-                await asyncio.to_thread(
-                    send_zpl_safely, send_sock, label_bytes)
+                await asyncio.to_thread(send_zpl_safely, send_sock, label_bytes)
 
                 if batch_mode:
                     labels_in_batch += 1
@@ -771,7 +763,11 @@ class PrinterQueue:
         logger.info("Задание %s успешно завершено", task.job_id)
 
     async def _reserve_progress(
-        self, task: PrintTask, job: PrintJob, db: AsyncSession, count: int,
+        self,
+        task: PrintTask,
+        job: PrintJob,
+        db: AsyncSession,
+        count: int,
     ) -> None:
         """Зафиксировать прогресс с запасом вперёд (at-most-once).
 
@@ -792,10 +788,8 @@ class PrinterQueue:
         """Статус принтера: по рабочему сокету (во время печати) или через
         отдельное подключение (до/после печати). Не блокирует event loop."""
         if sock is not None:
-            return await asyncio.to_thread(
-                check_printer_status_on_socket, sock, task.printer_type, timeout)
-        return await check_printer_status_async(
-            task.printer_ip, task.printer_port, task.printer_type, timeout=timeout)
+            return await asyncio.to_thread(check_printer_status_on_socket, sock, task.printer_type, timeout)
+        return await check_printer_status_async(task.printer_ip, task.printer_port, task.printer_type, timeout=timeout)
 
     async def _try_printer_status(self, task: PrintTask, sock) -> bool:
         """Один запрос статуса: True — принтер доступен (буфер в норме).
@@ -811,9 +805,7 @@ class PrinterQueue:
         if status.get('paused'):
             raise ConnectionError("Принтер перешёл в паузу во время печати")
         if status.get('partial_format'):
-            raise ConnectionError(
-                "Принтер сообщает о незавершённом формате (partial format)"
-            )
+            raise ConnectionError("Принтер сообщает о незавершённом формате (partial format)")
         if status.get('error_flag'):
             return False
         return True
@@ -840,8 +832,7 @@ class PrinterQueue:
                 )
             await asyncio.sleep(1.0)
 
-    async def _wait_for_label_consumption(self, task: PrintTask, i: int,
-                                          label_inches: float):
+    async def _wait_for_label_consumption(self, task: PrintTask, i: int, label_inches: float):
         """Аппликатор TSC: гейт очереди по пробегу ~!@ (в начале пачки).
 
         Перед отправкой пачки из task.batch_size этикеток ждём, пока очередь
@@ -864,9 +855,7 @@ class PrinterQueue:
             if self._is_cancelled(task):
                 raise ConnectionError("Задание отменено при ожидании печати аппликатора")
 
-            m = await asyncio.to_thread(
-                driver.mileage,
-                task.printer_ip, task.printer_port, TSC_MILEAGE_TIMEOUT)
+            m = await asyncio.to_thread(driver.mileage, task.printer_ip, task.printer_port, TSC_MILEAGE_TIMEOUT)
             if m is None:
                 # Пробег не узнать (принтер занят) — ждём и пробуем снова.
                 # Статус-гейт между пачками остановит при реальном зависании.
@@ -882,12 +871,14 @@ class PrinterQueue:
                 logger.warning(
                     "Принтер %s (аппликатор) не печатает уже %dс — очередь заполнена "
                     "(отправлено %d, напечатано ~%d). Жду сигнала датчика линии",
-                    printer_addr, PRINT_STALL_WARN_SECONDS, i, int(printed),
+                    printer_addr,
+                    PRINT_STALL_WARN_SECONDS,
+                    i,
+                    int(printed),
                 )
             await asyncio.sleep(TSC_MILEAGE_POLL)
 
-    async def _wait_for_batch_gate(self, task: PrintTask, i: int, driver,
-                                   label_inches, sock=None):
+    async def _wait_for_batch_gate(self, task: PrintTask, i: int, driver, label_inches, sock=None):
         """Гейт очереди перед пачкой: не отправлять больше buffer_limit
         этикеток «впереди» реальной печати.
 
@@ -935,7 +926,9 @@ class PrinterQueue:
                 raise ConnectionError("Задание отменено при ожидании печати")
 
             status = await self._query_status(
-                task, sock, timeout=2.0 if sock is not None else 1.0,
+                task,
+                sock,
+                timeout=2.0 if sock is not None else 1.0,
             )
             if not status.get('ok'):
                 # Принтер/сеть недоступны — ждём и пробуем снова.
@@ -944,9 +937,7 @@ class PrinterQueue:
             if status.get('paused'):
                 raise ConnectionError("Принтер перешёл в паузу во время печати")
             if status.get('partial_format'):
-                raise ConnectionError(
-                    "Принтер сообщает о незавершённом формате (partial format)"
-                )
+                raise ConnectionError("Принтер сообщает о незавершённом формате (partial format)")
 
             level_raw = status.get('formats_in_buffer', '0')
             buffer_full = bool(status.get('buffer_full'))
@@ -967,8 +958,10 @@ class PrinterQueue:
                     "Принтер %s не печатает уже %dс — в очереди принтера %s этикеток "
                     "(лимит %d, buffer_full=%s). Жду освобождения (принтер может "
                     "печатать медленно)",
-                    printer_addr, PRINT_STALL_WARN_SECONDS,
-                    level if level is not None else level_raw, buffer_limit,
+                    printer_addr,
+                    PRINT_STALL_WARN_SECONDS,
+                    level if level is not None else level_raw,
+                    buffer_limit,
                     buffer_full,
                 )
             await asyncio.sleep(BUFFER_CHECK_INTERVAL)
@@ -997,7 +990,8 @@ class PrinterQueue:
             if getattr(task, '_last_buffer_error', None) != error:
                 logger.warning(
                     "Не удалось получить статус принтера %s при контроле буфера: %s",
-                    printer_addr, error,
+                    printer_addr,
+                    error,
                 )
                 task._last_buffer_error = error
             return
@@ -1006,9 +1000,7 @@ class PrinterQueue:
         if status.get('paused'):
             raise ConnectionError("Принтер перешёл в паузу во время печати")
         if status.get('partial_format'):
-            raise ConnectionError(
-                "Принтер сообщает о незавершённом формате (partial format)"
-            )
+            raise ConnectionError("Принтер сообщает о незавершённом формате (partial format)")
 
         # Общий путь: флаг переполнения / количество форматов (Zebra).
         level_raw = status.get('formats_in_buffer', '0')
@@ -1020,7 +1012,10 @@ class PrinterQueue:
         logger.warning(
             "Буфер принтера %s заполнен (форматов: %s, флаг full: %s). "
             "Ждём снижения до %d, чтобы оставить запас этикеток...",
-            printer_addr, level_raw, status.get('buffer_full'), BUFFER_TARGET_LEVEL,
+            printer_addr,
+            level_raw,
+            status.get('buffer_full'),
+            BUFFER_TARGET_LEVEL,
         )
         await self._wait_for_buffer_reserve(task, printer_addr, sock)
 
@@ -1040,16 +1035,11 @@ class PrinterQueue:
             if not status.get('ok'):
                 # Сбой сети при ожидании — пусть внешний цикл переподключения
                 # разберётся с соединением.
-                raise ConnectionError(
-                    f"Не удалось получить статус принтера {printer_addr}: "
-                    f"{status.get('error')}"
-                )
+                raise ConnectionError(f"Не удалось получить статус принтера {printer_addr}: {status.get('error')}")
             if status.get('paused'):
                 raise ConnectionError("Принтер перешёл в паузу во время печати")
             if status.get('partial_format'):
-                raise ConnectionError(
-                    "Принтер сообщает о незавершённом формате (partial format)"
-                )
+                raise ConnectionError("Принтер сообщает о незавершённом формате (partial format)")
 
             if status.get('buffer_full'):
                 continue  # буфер всё ещё заполнен
@@ -1063,7 +1053,8 @@ class PrinterQueue:
             if level < BUFFER_TARGET_LEVEL:
                 logger.info(
                     "Буфер принтера %s: осталось %d форматов, продолжаем",
-                    printer_addr, level,
+                    printer_addr,
+                    level,
                 )
                 return
 
@@ -1090,8 +1081,7 @@ class PrinterQueue:
         except Exception as e:
             logger.error("Не удалось обновить статус задания %s: %s", job_id, e)
 
-    async def _mark_job_cancelled(self, job_id: UUID, db: AsyncSession,
-                                  printed_count: int = 0):
+    async def _mark_job_cancelled(self, job_id: UUID, db: AsyncSession, printed_count: int = 0):
         job = await db.get(PrintJob, job_id)
         if job:
             job.status = 'cancelled'

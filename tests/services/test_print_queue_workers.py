@@ -45,6 +45,7 @@ def _patch(queue: PrinterQueue, process):
 
 def test_different_printers_run_in_parallel():
     """Задания на разные принтеры стартуют одновременно (разные воркеры)."""
+
     async def scenario():
         queue = PrinterQueue(db_getter=lambda: None)
         queue._running = True
@@ -71,6 +72,7 @@ def test_different_printers_run_in_parallel():
 
 def test_same_printer_is_sequential():
     """Задания на один принтер обрабатываются строго по одному (общий воркер)."""
+
     async def scenario():
         queue = PrinterQueue(db_getter=lambda: None)
         queue._running = True
@@ -97,8 +99,10 @@ def test_same_printer_is_sequential():
         await asyncio.sleep(0.35)
         assert max_active == 1, f'одновременно выполнялось {max_active} заданий'
         assert events == [
-            ('start', str(t1.job_id)), ('end', str(t1.job_id)),
-            ('start', str(t2.job_id)), ('end', str(t2.job_id)),
+            ('start', str(t1.job_id)),
+            ('end', str(t1.job_id)),
+            ('start', str(t2.job_id)),
+            ('end', str(t2.job_id)),
         ]
         assert len(queue._workers) == 1
 
@@ -109,6 +113,7 @@ def test_same_printer_is_sequential():
 
 def test_worker_created_lazily_per_printer():
     """Воркеров ровно столько, сколько принтеров получили задания."""
+
     async def scenario():
         queue = PrinterQueue(db_getter=lambda: None)
         queue._running = True
@@ -132,4 +137,5 @@ def test_worker_created_lazily_per_printer():
 
 if __name__ == '__main__':
     import pytest
+
     pytest.main([__file__, '-v'])

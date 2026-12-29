@@ -146,8 +146,8 @@ def _render_preview_png_cached(zpl: str, dpmm: int = 8) -> tuple[bytes, str]:
         zpl_external, dm_count = replace_datamatrix_with_graphics(zpl)
         if dm_count:
             logger.info(
-                "DataMatrix: %d символ(ов) отрисовано локальным рендерером "
-                "(^BX -> ^GF)", dm_count,
+                "DataMatrix: %d символ(ов) отрисовано локальным рендерером (^BX -> ^GF)",
+                dm_count,
             )
     except Exception as e:  # noqa: BLE001 - не ломаем превью из-за DM
         logger.warning("Не удалось подготовить локальный DataMatrix: %s", e)

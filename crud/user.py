@@ -15,9 +15,7 @@ class UserCRUD(BaseCRUD[User, UserCreate, UserUpdate]):
         """Получить по почте"""
         from sqlalchemy import select
 
-        result = await db.execute(
-            select(self.model).where(self.model.email == email)
-        )
+        result = await db.execute(select(self.model).where(self.model.email == email))
 
         return result.scalar_one_or_none()
 
@@ -26,11 +24,7 @@ class UserCRUD(BaseCRUD[User, UserCreate, UserUpdate]):
         from sqlalchemy import select
 
         result = await db.execute(
-            select(self.model).where(
-                self.model.login == login
-                and
-                self.model.is_active == is_active
-            )
+            select(self.model).where(self.model.login == login and self.model.is_active == is_active)
         )
 
         return result.scalar_one_or_none()

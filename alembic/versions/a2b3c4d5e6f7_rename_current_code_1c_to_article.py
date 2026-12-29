@@ -8,6 +8,7 @@ Revises: a1b2c3d4e5f6
 Create Date: 2026-08-14 13:30:00.000000
 
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -23,16 +24,10 @@ def upgrade() -> None:
     """Upgrade schema."""
     op.alter_column('products', 'current_code_1c', new_column_name='article')
     # Переименовываем связанное ограничение уникальности (имя по умолчанию PostgreSQL).
-    op.execute(
-        'ALTER TABLE products RENAME CONSTRAINT '
-        'products_current_code_1c_key TO products_article_key'
-    )
+    op.execute('ALTER TABLE products RENAME CONSTRAINT products_current_code_1c_key TO products_article_key')
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.execute(
-        'ALTER TABLE products RENAME CONSTRAINT '
-        'products_article_key TO products_current_code_1c_key'
-    )
+    op.execute('ALTER TABLE products RENAME CONSTRAINT products_article_key TO products_current_code_1c_key')
     op.alter_column('products', 'article', new_column_name='current_code_1c')

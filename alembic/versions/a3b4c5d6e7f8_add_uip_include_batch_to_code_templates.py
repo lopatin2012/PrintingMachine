@@ -5,6 +5,7 @@ Revises: a2b3c4d5e6f7
 Create Date: 2026-08-14 14:00:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -23,8 +24,9 @@ def upgrade() -> None:
     # Флаг «включать партию в УИП» — свойство шаблона печати.
     op.add_column(
         'code_templates',
-        sa.Column('uip_include_batch', sa.Boolean(), nullable=False,
-                  server_default=sa.true(), comment='Включать партию в УИП'),
+        sa.Column(
+            'uip_include_batch', sa.Boolean(), nullable=False, server_default=sa.true(), comment='Включать партию в УИП'
+        ),
     )
 
 

@@ -45,9 +45,7 @@ _state_cache: dict[str, tuple[float, dict]] = {}
 
 UIP_STATUS_PATH = '/uip/api/v1/status_parties/{number}/'
 
-FORBIDDEN_UIP_STATUSES = (
-    frozenset({'draft'}) if UIP_BLOCK_DRAFT else frozenset()
-)
+FORBIDDEN_UIP_STATUSES = frozenset({'draft'}) if UIP_BLOCK_DRAFT else frozenset()
 
 # Русские подписи статусов (как в app_report.models.PartyStatusChoices).
 UIP_STATUS_LABELS = {
@@ -101,7 +99,8 @@ def build_uip(
         date_part = marking_date.strftime('%y%m%d')
 
     return (gtin + date_part + article)[:UIP_TARGET_LENGTH].ljust(
-        UIP_TARGET_LENGTH, '0',
+        UIP_TARGET_LENGTH,
+        '0',
     )
 
 
@@ -151,8 +150,8 @@ async def check_uip_status(uip: str) -> dict:
         status = data.get('status') if isinstance(data, dict) else None
         if status == 'draft' and not UIP_BLOCK_DRAFT:
             logger.warning(
-                'УИП %s не активен (черновик), но печать разрешена: '
-                'UIP_BLOCK_DRAFT=0', number,
+                'УИП %s не активен (черновик), но печать разрешена: UIP_BLOCK_DRAFT=0',
+                number,
             )
             return data
         raise UIPServiceError(_not_found_message(number, data))
@@ -263,19 +262,14 @@ async def _get_uip_state_uncached(number: str) -> dict:
         return state
 
     if not isinstance(data, dict):
-        state['message'] = (
-            f'Сервис проверки УИП вернул неожиданный ответ для УИП {number}.'
-        )
+        state['message'] = f'Сервис проверки УИП вернул неожиданный ответ для УИП {number}.'
         return state
 
     state['found'] = True
     state['printable'] = status not in FORBIDDEN_UIP_STATUSES
     if state['printable']:
         state['state'] = 'ok'
-        state['message'] = (
-            f'УИП {number} подтверждён сервисом маркировки '
-            f'(статус «{state["status_label"]}»).'
-        )
+        state['message'] = f'УИП {number} подтверждён сервисом маркировки (статус «{state["status_label"]}»).'
     else:
         state['state'] = 'forbidden'
         state['message'] = (
@@ -326,6 +320,7 @@ async def ensure_uip_active(
 
     logger.info(
         'УИП %s подтверждён сервисом маркировки (статус %s)',
-        uip, uip_status_label(status),
+        uip,
+        uip_status_label(status),
     )
     return data

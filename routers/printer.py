@@ -32,11 +32,10 @@ router = APIRouter(tags=['printers'])
 printer_crud = PrinterCRUD()
 line_crud = LineCRUD()
 
+
 @router.get('/printers', response_class=HTMLResponse)
 async def printer_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Страница принтеров"""
     result = await db.execute(
@@ -49,17 +48,12 @@ async def printer_page(
     printers = result.scalars().all()
 
     # Получение цехов по фильтру
-    workshops_result = await db.execute(
-        select(Workshop)
-        .order_by(Workshop.name)
-    )
+    workshops_result = await db.execute(select(Workshop).order_by(Workshop.name))
     workshops = workshops_result.scalars().all()
 
     # Получение всех линий.
     lines_result = await db.execute(
-        select(Line)
-        .join(Workshop, Line.workshop_id == Workshop.id)
-        .order_by(Workshop.name, Line.name)
+        select(Line).join(Workshop, Line.workshop_id == Workshop.id).order_by(Workshop.name, Line.name)
     )
     lines = lines_result.scalars().all()
 
@@ -78,21 +72,22 @@ async def printer_page(
             'success': success,
             'error': error,
             'printer_types': printer_types(),
-        }
+        },
     )
+
 
 @router.post('/printers')
 async def printer_create(
-        request: Request,
-        name: str = Form(...),
-        line_id: UUID = Form(...),
-        ip_address: str = Form(...),
-        port_address: int = Form(...),
-        printer_type: str = Form('zebra'),
-        buffer_limit: int = Form(25),
-        batch_size: int = Form(5),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request,
+    name: str = Form(...),
+    line_id: UUID = Form(...),
+    ip_address: str = Form(...),
+    port_address: int = Form(...),
+    printer_type: str = Form('zebra'),
+    buffer_limit: int = Form(25),
+    batch_size: int = Form(5),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Добавить принтер"""
     name = name.strip()
@@ -100,32 +95,29 @@ async def printer_create(
 
     if buffer_limit < 1 or buffer_limit > 5000:
         return RedirectResponse(
-            url='/printers?error=Буфер очереди должен быть от 1 до 5000 этикеток',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/printers?error=Буфер очереди должен быть от 1 до 5000 этикеток', status_code=status.HTTP_303_SEE_OTHER
         )
     if batch_size < 1 or batch_size > 500:
         return RedirectResponse(
-            url='/printers?error=Размер пачки должен быть от 1 до 500 этикеток',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/printers?error=Размер пачки должен быть от 1 до 500 этикеток', status_code=status.HTTP_303_SEE_OTHER
         )
 
     if get_printer_driver(printer_type) is None:
         supported = ', '.join(t['key'] for t in printer_types())
         return RedirectResponse(
-            url=f'/printers?error=Тип принтера должен быть одним из: {supported}',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/printers?error=Тип принтера должен быть одним из: {supported}', status_code=status.HTTP_303_SEE_OTHER
         )
 
     if len(name) < 2:
         return RedirectResponse(
             url='/printers?error=Название принтера должно содержать минимум 2 символа',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
 
     if len(name) > 50:
         return RedirectResponse(
             url='/printers?error=Название принтера не должно превышать 50 символов',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
 
     # Валидируем данные.
@@ -133,35 +125,27 @@ async def printer_create(
         ipaddress.ip_address(ip_address)
     except ValueError:
         return RedirectResponse(
-            url=f'/printers?error=Некорректный IP-адрес: {ip_address}',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/printers?error=Некорректный IP-адрес: {ip_address}', status_code=status.HTTP_303_SEE_OTHER
         )
 
     if port_address < 1 or port_address > 65535:
         return RedirectResponse(
-            url=f'/printers?error=Некорректный порт: {port_address}',
-            status_code=status.HTTP_303_SEE_OTHER
-
+            url=f'/printers?error=Некорректный порт: {port_address}', status_code=status.HTTP_303_SEE_OTHER
         )
 
     line = await line_crud.get(db, line_id)
     if not line:
-        return RedirectResponse(
-            url='/printers?error=Выбранная линия не найдена',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/printers?error=Выбранная линия не найдена', status_code=status.HTTP_303_SEE_OTHER)
 
     existing_by_name = await printer_crud.get_by_name(db, name)
     if existing_by_name:
-        return RedirectResponse(
-            url=f'/printers?error=Принтер с названием {name} уже существует'
-        )
+        return RedirectResponse(url=f'/printers?error=Принтер с названием {name} уже существует')
 
     existing_by_ip = await printer_crud.get_by_ip(db, ip_address)
     if existing_by_ip:
         return RedirectResponse(
             url=f'/printers?error=Принтер с IP-адресом "{ip_address}" уже существует',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
 
     printer_data = PrinterCreate(
@@ -181,10 +165,8 @@ async def printer_create(
         f'пользователем {current_user.login}'
     )
 
-    return RedirectResponse(
-        url='/printers?success=Принтер успешно добавлен',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(url='/printers?success=Принтер успешно добавлен', status_code=status.HTTP_303_SEE_OTHER)
+
 
 @router.post('/printers/{printer_id}')
 async def printer_update(
@@ -198,33 +180,27 @@ async def printer_update(
     buffer_limit: int = Form(25),
     batch_size: int = Form(5),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_admin)
+    current_user: User = Depends(get_current_admin),
 ):
     """Редактирование записи о принтере"""
     printer = await printer_crud.get(db, printer_id)
     if not printer:
-        return RedirectResponse(
-            url='/printers?error=Принтер не найден',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/printers?error=Принтер не найден', status_code=status.HTTP_303_SEE_OTHER)
 
     if buffer_limit < 1 or buffer_limit > 5000:
         return RedirectResponse(
-            url='/printers?error=Буфер очереди должен быть от 1 до 5000 этикеток',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/printers?error=Буфер очереди должен быть от 1 до 5000 этикеток', status_code=status.HTTP_303_SEE_OTHER
         )
     if batch_size < 1 or batch_size > 500:
         return RedirectResponse(
-            url='/printers?error=Размер пачки должен быть от 1 до 500 этикеток',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/printers?error=Размер пачки должен быть от 1 до 500 этикеток', status_code=status.HTTP_303_SEE_OTHER
         )
 
     printer_type = printer_type.strip().lower()
     if get_printer_driver(printer_type) is None:
         supported = ', '.join(t['key'] for t in printer_types())
         return RedirectResponse(
-            url=f'/printers?error=Тип принтера должен быть одним из: {supported}',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/printers?error=Тип принтера должен быть одним из: {supported}', status_code=status.HTTP_303_SEE_OTHER
         )
 
     # Валидация названия
@@ -232,12 +208,12 @@ async def printer_update(
     if len(name) < 2:
         return RedirectResponse(
             url='/printers?error=Название принтера должно содержать минимум 2 символа',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
     if len(name) > 50:
         return RedirectResponse(
             url='/printers?error=Название принтера не должно превышать 50 символов',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
 
     # Валидация IP-адреса
@@ -245,31 +221,26 @@ async def printer_update(
         ipaddress.ip_address(ip_address)
     except ValueError:
         return RedirectResponse(
-            url=f'/printers?error=Некорректный IP-адрес: {ip_address}',
-            status_code=status.HTTP_303_SEE_OTHER
+            url=f'/printers?error=Некорректный IP-адрес: {ip_address}', status_code=status.HTTP_303_SEE_OTHER
         )
 
     # Валидация порта
     if port_address < 1 or port_address > 65535:
         return RedirectResponse(
-            url='/printers?error=Порт должен быть в диапазоне от 1 до 65535',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/printers?error=Порт должен быть в диапазоне от 1 до 65535', status_code=status.HTTP_303_SEE_OTHER
         )
 
     # Проверка существования линии
     line = await line_crud.get(db, line_id)
     if not line:
-        return RedirectResponse(
-            url='/printers?error=Выбранная линия не найдена',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/printers?error=Выбранная линия не найдена', status_code=status.HTTP_303_SEE_OTHER)
 
     # Проверка уникальности названия
     existing_by_name = await printer_crud.get_by_name(db, name)
     if existing_by_name and existing_by_name.id != printer_id:
         return RedirectResponse(
             url=f'/printers?error=Принтер с названием "{name}" уже существует на линии "{existing_by_name.line.name if existing_by_name.line else "неизвестной"}"',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
 
     # Проверка уникальности IP-адреса
@@ -277,7 +248,7 @@ async def printer_update(
     if existing_by_ip and existing_by_ip.id != printer_id:
         return RedirectResponse(
             url=f'/printers?error=Принтер с IP-адресом "{ip_address}" уже существует на линии "{existing_by_ip.line.name if existing_by_ip.line else "неизвестной"}"',
-            status_code=status.HTTP_303_SEE_OTHER
+            status_code=status.HTTP_303_SEE_OTHER,
         )
 
     # Обновление принтера
@@ -297,17 +268,15 @@ async def printer_update(
         f'Новое название: {name}, IP: {ip_address}:{port_address}, тип: {printer_type}, линия: {line.name}'
     )
 
-    return RedirectResponse(
-        url='/printers?success=Принтер успешно обновлён',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(url='/printers?success=Принтер успешно обновлён', status_code=status.HTTP_303_SEE_OTHER)
+
 
 @router.post('/printers/{printer_id}/delete')
 async def printer_delete(
-        printer_id: UUID,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Удалить принтер"""
     # Проверка существования
@@ -329,18 +298,15 @@ async def printer_delete(
             f'Принтер "{printer.name}" ({printer.ip_address}:{printer.port_address}) '
             f'на линии "{line_name}" (id={printer_id}) удалён пользователем {current_user.login}'
         )
-        return RedirectResponse(
-            url='/printers?success=Принтер успешно удалён',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/printers?success=Принтер успешно удалён', status_code=status.HTTP_303_SEE_OTHER)
     else:
         return RedirectResponse(
-            url='/printers?error=Ошибка при удалении принтера',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/printers?error=Ошибка при удалении принтера', status_code=status.HTTP_303_SEE_OTHER
         )
 
 
 # ─── Управление принтерами: статус, очередь, команды ─────────────────────────
+
 
 def _printer_status_summary(status: dict) -> dict:
     """Нормализация статуса для фронтенда."""
@@ -390,7 +356,7 @@ def _printer_status_summary(status: dict) -> dict:
 # остальное время отдаётся «Недоступен» из кэша — без таймаутов и лишних
 # предупреждений при каждом обновлении страницы.
 _STATUS_CACHE: dict[str, tuple[float, dict]] = {}
-_STATUS_CACHE_TTL = 3.0        # секунд — свежий (успешный) статус
+_STATUS_CACHE_TTL = 3.0  # секунд — свежий (успешный) статус
 _STATUS_CACHE_FAIL_TTL = 60.0  # секунд — ошибка/недоступность
 
 
@@ -398,8 +364,7 @@ def _status_cache_ttl(status: dict) -> float:
     return _STATUS_CACHE_FAIL_TTL if not status.get('ok') else _STATUS_CACHE_TTL
 
 
-async def _get_printer_status(ip: str, port: int, printer_type: str,
-                              timeout: float = 1.5) -> dict:
+async def _get_printer_status(ip: str, port: int, printer_type: str, timeout: float = 1.5) -> dict:
     """Проверка статуса с кэшем; не блокирует event loop."""
     key = f'{ip}:{port}:{printer_type or "zebra"}'
     now = time.monotonic()
@@ -427,9 +392,7 @@ def _get_cached_printer_statuses(printers) -> dict[str, dict]:
     """
     statuses = {}
     for p in printers:
-        cached = _STATUS_CACHE.get(
-            f'{p.ip_address}:{p.port_address}:{p.printer_type or "zebra"}'
-        )
+        cached = _STATUS_CACHE.get(f'{p.ip_address}:{p.port_address}:{p.printer_type or "zebra"}')
         if cached:
             statuses[str(p.id)] = _printer_status_summary(cached[1])
         else:
@@ -444,9 +407,7 @@ def _get_cached_printer_statuses(printers) -> dict[str, dict]:
 
 @router.get('/printers/control', response_class=HTMLResponse)
 async def printer_control_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Страница управления принтерами: статус, задания, команды."""
     result = await db.execute(
@@ -461,14 +422,17 @@ async def printer_control_page(
     printer_ids = [p.id for p in printers]
     active_jobs = []
     if printer_ids:
-        active_jobs = (await db.execute(
-            select(PrintJob)
-            .where(
-                PrintJob.printer_id.in_(printer_ids),
-                PrintJob.status.in_(['pending', 'processing'])
+        active_jobs = (
+            (
+                await db.execute(
+                    select(PrintJob)
+                    .where(PrintJob.printer_id.in_(printer_ids), PrintJob.status.in_(['pending', 'processing']))
+                    .order_by(PrintJob.created_at.desc())
+                )
             )
-            .order_by(PrintJob.created_at.desc())
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
     jobs_by_printer: dict[str, list] = {}
     for job in active_jobs:
         jobs_by_printer.setdefault(str(job.printer_id), []).append(job)
@@ -497,15 +461,13 @@ async def printer_control_page(
             'jobs_by_printer': jobs_by_printer,
             'printer_params': printer_params,
             'user': current_user,
-        }
+        },
     )
 
 
 @router.post('/api/printers/{printer_id}/status')
 async def api_printer_status(
-        printer_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Проверка текущего статуса принтера (Zebra ~HS / TSC <ESC>!?)."""
     printer = await printer_crud.get(db, printer_id)
@@ -513,7 +475,9 @@ async def api_printer_status(
         raise HTTPException(status_code=404, detail='Принтер не найден')
 
     status = await _get_printer_status(
-        printer.ip_address, printer.port_address, printer.printer_type,
+        printer.ip_address,
+        printer.port_address,
+        printer.printer_type,
         timeout=3.0,
     )
     return {
@@ -525,20 +489,18 @@ async def api_printer_status(
 
 @router.post('/api/printers/{printer_id}/clear-queue')
 async def api_printer_clear_queue(
-        printer_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Очистка очереди печати принтера (Zebra ~JA / TSC CLS)."""
     printer = await printer_crud.get(db, printer_id)
     if not printer:
         raise HTTPException(status_code=404, detail='Принтер не найден')
 
-    result = await clear_printer_queue_async(
-        printer.ip_address, printer.port_address, printer.printer_type
-    )
+    result = await clear_printer_queue_async(printer.ip_address, printer.port_address, printer.printer_type)
     if not result.get('success'):
-        raise HTTPException(status_code=502, detail=f'Не удалось очистить очередь: {result.get("error", "неизвестная ошибка")}')
+        raise HTTPException(
+            status_code=502, detail=f'Не удалось очистить очередь: {result.get("error", "неизвестная ошибка")}'
+        )
 
     logger.info(
         f'Очередь печати принтера "{printer.name}" очищена '
@@ -549,24 +511,21 @@ async def api_printer_clear_queue(
 
 @router.post('/api/printers/{printer_id}/restart')
 async def api_printer_restart(
-        printer_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Перезапуск принтера (Zebra ~JR / TSC <ESC>!C)."""
     printer = await printer_crud.get(db, printer_id)
     if not printer:
         raise HTTPException(status_code=404, detail='Принтер не найден')
 
-    result = await restart_printer_async(
-        printer.ip_address, printer.port_address, printer.printer_type
-    )
+    result = await restart_printer_async(printer.ip_address, printer.port_address, printer.printer_type)
     if not result.get('success'):
-        raise HTTPException(status_code=502, detail=f'Не удалось перезапустить принтер: {result.get("error", "неизвестная ошибка")}')
+        raise HTTPException(
+            status_code=502, detail=f'Не удалось перезапустить принтер: {result.get("error", "неизвестная ошибка")}'
+        )
 
     logger.info(
-        f'Принтер "{printer.name}" перезапущен '
-        f'(тип: {printer.printer_type}) пользователем {current_user.login}'
+        f'Принтер "{printer.name}" перезапущен (тип: {printer.printer_type}) пользователем {current_user.login}'
     )
     return {'success': True, 'printer_id': str(printer.id), 'message': 'Команда перезапуска отправлена'}
 
@@ -574,6 +533,7 @@ async def api_printer_restart(
 # ─── Управление параметрами печати: контраст, скорость, пауза ────────────────
 # Команды зависят от типа принтера и выполняются драйвером
 # (helpers/printer_drivers.py) в отдельном потоке — без блокировки event loop.
+
 
 def _run_printer_command(printer, method: str, *args):
     """Выполнить команду драйвера в отдельном потоке."""
@@ -583,10 +543,10 @@ def _run_printer_command(printer, method: str, *args):
 
 @router.post('/api/printers/{printer_id}/contrast')
 async def api_printer_set_contrast(
-        printer_id: UUID,
-        value: int = Body(..., ge=0, le=30, embed=True),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID,
+    value: int = Body(..., ge=0, le=30, embed=True),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Установить контраст (плотность) печати."""
     printer = await printer_crud.get(db, printer_id)
@@ -604,19 +564,15 @@ async def api_printer_set_contrast(
         f'Контраст принтера "{printer.name}" установлен: {value} '
         f'(тип: {printer.printer_type}) пользователем {current_user.login}'
     )
-    return {
-        'success': True,
-        'printer_id': str(printer.id),
-        'message': f'Контраст установлен: {value}'
-    }
+    return {'success': True, 'printer_id': str(printer.id), 'message': f'Контраст установлен: {value}'}
 
 
 @router.post('/api/printers/{printer_id}/speed')
 async def api_printer_set_speed(
-        printer_id: UUID,
-        value: int = Body(..., ge=1, le=14, embed=True),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID,
+    value: int = Body(..., ge=1, le=14, embed=True),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Установить скорость печати (дюймов в секунду)."""
     printer = await printer_crud.get(db, printer_id)
@@ -634,18 +590,12 @@ async def api_printer_set_speed(
         f'Скорость принтера "{printer.name}" установлена: {value} дюймов/с '
         f'(тип: {printer.printer_type}) пользователем {current_user.login}'
     )
-    return {
-        'success': True,
-        'printer_id': str(printer.id),
-        'message': f'Скорость установлена: {value} дюймов/с'
-    }
+    return {'success': True, 'printer_id': str(printer.id), 'message': f'Скорость установлена: {value} дюймов/с'}
 
 
 @router.post('/api/printers/{printer_id}/pause')
 async def api_printer_pause(
-        printer_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Поставить принтер на паузу."""
     printer = await printer_crud.get(db, printer_id)
@@ -660,18 +610,12 @@ async def api_printer_pause(
         )
 
     logger.info(f'Принтер "{printer.name}" поставлен на паузу пользователем {current_user.login}')
-    return {
-        'success': True,
-        'printer_id': str(printer.id),
-        'message': 'Принтер поставлен на паузу'
-    }
+    return {'success': True, 'printer_id': str(printer.id), 'message': 'Принтер поставлен на паузу'}
 
 
 @router.post('/api/printers/{printer_id}/resume')
 async def api_printer_resume(
-        printer_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    printer_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_admin)
 ):
     """Снять принтер с паузы."""
     printer = await printer_crud.get(db, printer_id)
@@ -686,8 +630,4 @@ async def api_printer_resume(
         )
 
     logger.info(f'Принтер "{printer.name}" снят с паузы пользователем {current_user.login}')
-    return {
-        'success': True,
-        'printer_id': str(printer.id),
-        'message': 'Принтер снят с паузы'
-    }
+    return {'success': True, 'printer_id': str(printer.id), 'message': 'Принтер снят с паузы'}

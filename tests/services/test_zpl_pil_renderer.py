@@ -87,8 +87,7 @@ def test_code128_bars_match_python_barcode():
 
 
 def test_hri_text_formats_gs1_ai():
-    assert _hri_text('0101234567890128\x1d2112345678', gs1=True) == \
-        '(01)01234567890128 (21)12345678'
+    assert _hri_text('0101234567890128\x1d2112345678', gs1=True) == '(01)01234567890128 (21)12345678'
     assert _hri_text('ABC', gs1=False) == 'ABC'
 
 
@@ -97,32 +96,18 @@ def test_hex_field_decode():
 
 
 def test_render_rotated_barcode_and_boxes():
-    zpl = (
-        '^XA^PW400^LL400'
-        '^FO10,10^GB380,380,4^FS'
-        '^FO300,20^BCO,100,Y^FD123456^FS'
-        '^XZ'
-    )
+    zpl = '^XA^PW400^LL400^FO10,10^GB380,380,4^FS^FO300,20^BCO,100,Y^FD123456^FS^XZ'
     png = render_zpl_to_png(zpl)
     assert png[:8] == b'\x89PNG\r\n\x1a\n'
 
 
 def test_render_inverted_label():
-    png = render_zpl_to_png(
-        '^XA^PW400^LL200^POI^FO10,10^A0N,40^FDINV^FS^XZ'
-    )
+    png = render_zpl_to_png('^XA^PW400^LL200^POI^FO10,10^A0N,40^FDINV^FS^XZ')
     assert png[:8] == b'\x89PNG\r\n\x1a\n'
 
 
 def test_unsupported_commands_are_ignored():
-    zpl = (
-        '^XA^PW400^LL200'
-        '^FX комментарий^FS'
-        '^PQ5^FS'
-        '^FO10,10^A0N,40^FDok^FS'
-        '^ZZ123^FS'
-        '^XZ'
-    )
+    zpl = '^XA^PW400^LL200^FX комментарий^FS^PQ5^FS^FO10,10^A0N,40^FDok^FS^ZZ123^FS^XZ'
     png = render_zpl_to_png(zpl)
     assert png[:8] == b'\x89PNG\r\n\x1a\n'
 
@@ -133,23 +118,21 @@ def test_render_local_falls_back_to_pil(monkeypatch):
     def broken_zebrash(*args, **kwargs):
         raise ZPLRenderError('zebrash недоступен (Go-архив вместо бинарника)')
 
-    monkeypatch.setattr(
-        'services.zpl_renderer.render_zpl_with_zebrash', broken_zebrash
-    )
-    monkeypatch.setattr('services.zpl_renderer.render_zpl_graphic_only',
-                        lambda code: None)
+    monkeypatch.setattr('services.zpl_renderer.render_zpl_with_zebrash', broken_zebrash)
+    monkeypatch.setattr('services.zpl_renderer.render_zpl_graphic_only', lambda code: None)
 
-    png = asyncio.run(render_zpl_preview(
-        '^XA^PW400^LL200^FO10,10^A0N,40^FDHello^FS^XZ',
-        params={}, use_zebrash=True,
-    ))
+    png = asyncio.run(
+        render_zpl_preview(
+            '^XA^PW400^LL200^FO10,10^A0N,40^FDHello^FS^XZ',
+            params={},
+            use_zebrash=True,
+        )
+    )
     assert png[:8] == b'\x89PNG\r\n\x1a\n'
 
 
 def test_datamatrix_renders_modules_or_placeholder():
-    png = render_zpl_to_png(
-        '^XA^PW400^LL200^FO10,10^BXN,2,150^FDABC123^FS^XZ'
-    )
+    png = render_zpl_to_png('^XA^PW400^LL200^FO10,10^BXN,2,150^FDABC123^FS^XZ')
     assert png[:8] == b'\x89PNG\r\n\x1a\n'
     # В области DataMatrix (FO10,10, размер ~150 dots) есть чёрные пиксели.
     assert _black_ratio(png, (20, 20, 400, 200)) > 0.01

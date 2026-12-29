@@ -87,11 +87,7 @@ async def _resolve_preview_dates(
 
     md = marking_date.strip()[:6]
     try:
-        marking_dt = (
-            datetime.strptime(md, '%d%m%y').date()
-            if len(md) == 6
-            else datetime.today().date()
-        )
+        marking_dt = datetime.strptime(md, '%d%m%y').date() if len(md) == 6 else datetime.today().date()
     except ValueError:
         marking_dt = datetime.today().date()
 
@@ -125,10 +121,10 @@ async def _resolve_preview_dates(
 
 @router.get('/templates', response_class=HTMLResponse)
 async def template_page(
-        request: Request,
-        product_filter: Optional[UUID] = Query(None),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    request: Request,
+    product_filter: Optional[UUID] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Страница шаблонов печати"""
     # Получаем все шаблоны с продуктами и принтерами
@@ -162,54 +158,46 @@ async def template_page(
             'prefill_product_id': str(product_filter) if product_filter else None,
             'user': current_user,
             'success': success,
-            'error': error
-        }
+            'error': error,
+        },
     )
 
 
 @router.post('/templates')
 async def template_create(
-        request: Request,
-        name: str = Form(...),
-        product_id: UUID = Form(...),
-        printer_id: UUID = Form(...),
-        print_code: str = Form(...),
-        is_active: bool = Form(True),
-        uip_include_batch: bool = Form(False),
-        is_print_gtin_unit: bool = Form(False),
-        label_type: str = Form('group'),
-        disable_dm_positioning: bool = Form(False),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin),
-        endpoint: str='/templates'
+    request: Request,
+    name: str = Form(...),
+    product_id: UUID = Form(...),
+    printer_id: UUID = Form(...),
+    print_code: str = Form(...),
+    is_active: bool = Form(True),
+    uip_include_batch: bool = Form(False),
+    is_print_gtin_unit: bool = Form(False),
+    label_type: str = Form('group'),
+    disable_dm_positioning: bool = Form(False),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+    endpoint: str = '/templates',
 ):
     """Добавить шаблон печати"""
 
     # Определяем тип запроса: AJAX или обычная форма.
-    is_ajax = (
-            request.headers.get('X-Requested-With') == 'XMLHttpRequest'
-            or
-            request.headers.get('Accept', '').startswith('application/json')
-    )
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.headers.get(
+        'Accept', ''
+    ).startswith('application/json')
 
     name = name.strip()
     print_code = print_code.strip()
 
     # Валидация наименования.
     if len(name) < 2:
-        return ajax_or_redirect(
-            endpoint, is_ajax, False, 'Наименование шаблона должно содержать минимум 2 символа'
-        )
+        return ajax_or_redirect(endpoint, is_ajax, False, 'Наименование шаблона должно содержать минимум 2 символа')
     if len(name) > 200:
-        return ajax_or_redirect(
-            endpoint, is_ajax, False, 'Наименование шаблона не должно превышать 200 символов'
-        )
+        return ajax_or_redirect(endpoint, is_ajax, False, 'Наименование шаблона не должно превышать 200 символов')
 
     # Валидация кода
     if len(print_code) < 5:
-        return ajax_or_redirect(
-            endpoint, is_ajax, False, 'Код шаблона должен содержать минимум 5 символов'
-        )
+        return ajax_or_redirect(endpoint, is_ajax, False, 'Код шаблона должен содержать минимум 5 символов')
 
     # Назначение шаблона: unit — потребительская упаковка, group — групповая/набор.
     try:
@@ -221,22 +209,14 @@ async def template_create(
     product = await product_crud.get(db, product_id)
     if not product:
         return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Выбранный продукт не найден',
-            error_code=status.HTTP_404_NOT_FOUND
+            endpoint, is_ajax, False, 'Выбранный продукт не найден', error_code=status.HTTP_404_NOT_FOUND
         )
 
     # Проверка существования принтера
     printer = await printer_crud.get(db, printer_id)
     if not printer:
         return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Выбранный принтер не найден',
-            error_code=status.HTTP_404_NOT_FOUND
+            endpoint, is_ajax, False, 'Выбранный принтер не найден', error_code=status.HTTP_404_NOT_FOUND
         )
 
     # Создание шаблона
@@ -279,50 +259,38 @@ async def template_create(
         }
 
         return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            True,
-            'Шаблон успешно добавлен',
-            template_data=template_data,
-            wrap_key='template'
+            endpoint, is_ajax, True, 'Шаблон успешно добавлен', template_data=template_data, wrap_key='template'
         )
     return ajax_or_redirect(endpoint, is_ajax, True, 'Шаблон успешно добавлен')
 
+
 @router.post('/templates/{template_id}')
 async def template_update(
-        template_id: UUID,
-        request: Request,
-        name: str = Form(...),
-        product_id: UUID = Form(...),
-        printer_id: UUID = Form(...),
-        print_code: str = Form(...),
-        uip_include_batch: bool = Form(False),
-        is_print_gtin_unit: bool = Form(False),
-        label_type: str = Form('group'),
-        disable_dm_positioning: bool = Form(False),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin),
-        endpoint: str = '/templates'
+    template_id: UUID,
+    request: Request,
+    name: str = Form(...),
+    product_id: UUID = Form(...),
+    printer_id: UUID = Form(...),
+    print_code: str = Form(...),
+    uip_include_batch: bool = Form(False),
+    is_print_gtin_unit: bool = Form(False),
+    label_type: str = Form('group'),
+    disable_dm_positioning: bool = Form(False),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+    endpoint: str = '/templates',
 ):
     """Редактировать шаблон печати (поддержка AJAX + обычная форма)"""
 
     # Определяем тип запроса: AJAX или обычная форма
-    is_ajax = (
-            request.headers.get('X-Requested-With') == 'XMLHttpRequest'
-            or
-            request.headers.get('Accept', '').startswith('application/json')
-    )
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.headers.get(
+        'Accept', ''
+    ).startswith('application/json')
 
     # Проверка существования шаблона
     template = await template_crud.get(db, template_id)
     if not template:
-        return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Шаблон не найден',
-            error_code=status.HTTP_404_NOT_FOUND
-        )
+        return ajax_or_redirect(endpoint, is_ajax, False, 'Шаблон не найден', error_code=status.HTTP_404_NOT_FOUND)
 
     name = name.strip()
     print_code = print_code.strip()
@@ -334,24 +302,14 @@ async def template_update(
             is_ajax,
             False,
             'Наименование шаблона должно содержать минимум 2 символа',
-            error_code=status.HTTP_404_NOT_FOUND
+            error_code=status.HTTP_404_NOT_FOUND,
         )
     if len(name) > 200:
-        return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Наименование шаблона не должно превышать 200 символов'
-        )
+        return ajax_or_redirect(endpoint, is_ajax, False, 'Наименование шаблона не должно превышать 200 символов')
 
     # Валидация кода
     if len(print_code) < 5:
-        return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Код шаблона должен содержать минимум 5 символов'
-        )
+        return ajax_or_redirect(endpoint, is_ajax, False, 'Код шаблона должен содержать минимум 5 символов')
 
     # Назначение шаблона: unit — потребительская упаковка, group — групповая/набор.
     try:
@@ -363,22 +321,14 @@ async def template_update(
     product = await product_crud.get(db, product_id)
     if not product:
         return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Выбранный продукт не найден',
-            error_code=status.HTTP_404_NOT_FOUND
+            endpoint, is_ajax, False, 'Выбранный продукт не найден', error_code=status.HTTP_404_NOT_FOUND
         )
 
     # Проверка существования принтера
     printer = await printer_crud.get(db, printer_id)
     if not printer:
         return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            False,
-            'Выбранный принтер не найден',
-            error_code=status.HTTP_404_NOT_FOUND
+            endpoint, is_ajax, False, 'Выбранный принтер не найден', error_code=status.HTTP_404_NOT_FOUND
         )
 
     # Обновление шаблона
@@ -413,40 +363,38 @@ async def template_update(
         }
 
         return ajax_or_redirect(
-            endpoint,
-            is_ajax,
-            True,
-            'Шаблон успешно обновлён',
-            template_data=data,
-            wrap_key='template'
+            endpoint, is_ajax, True, 'Шаблон успешно обновлён', template_data=data, wrap_key='template'
         )
     return ajax_or_redirect(endpoint, is_ajax, True, 'Шаблон успешно обновлён')
 
 
 @router.post('/templates/{template_id}/activate')
 async def template_activate(
-        template_id: UUID,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    template_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Активировать шаблон"""
     template = await template_crud.get(db, template_id)
     if not template:
-        return RedirectResponse(
-            url='/templates?error=Шаблон не найден',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/templates?error=Шаблон не найден', status_code=status.HTTP_303_SEE_OTHER)
 
     # Деактивируем другие шаблоны для этой же пары продукт+принтер.
-    other_templates = (await db.execute(
-        select(CodeTemplate).where(
-            CodeTemplate.product_id == template.product_id,
-            CodeTemplate.printer_id == template.printer_id,
-            CodeTemplate.id != template_id,
-            CodeTemplate.is_active.is_(True)
+    other_templates = (
+        (
+            await db.execute(
+                select(CodeTemplate).where(
+                    CodeTemplate.product_id == template.product_id,
+                    CodeTemplate.printer_id == template.printer_id,
+                    CodeTemplate.id != template_id,
+                    CodeTemplate.is_active.is_(True),
+                )
+            )
         )
-    )).scalars().all()
+        .scalars()
+        .all()
+    )
 
     for t in other_templates:
         t.is_active = False
@@ -458,74 +406,58 @@ async def template_activate(
 
     logger.info(f'Шаблон "{template.name}" активирован пользователем {current_user.login}')
 
-    return RedirectResponse(
-        url='/templates?success=Шаблон активирован',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(url='/templates?success=Шаблон активирован', status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post('/templates/{template_id}/deactivate')
 async def template_deactivate(
-        template_id: UUID,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    template_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Деактивировать шаблон"""
     template = await template_crud.get(db, template_id)
     if not template:
-        return RedirectResponse(
-            url='/templates?error=Шаблон не найден',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/templates?error=Шаблон не найден', status_code=status.HTTP_303_SEE_OTHER)
 
     template_data = CodeTemplateUpdate(is_active=False)
     await template_crud.update(db, template_id, template_data)
 
     logger.info(f'Шаблон "{template.name}" деактивирован пользователем {current_user.login}')
 
-    return RedirectResponse(
-        url='/templates?success=Шаблон деактивирован',
-        status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(url='/templates?success=Шаблон деактивирован', status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post('/templates/{template_id}/delete')
 async def template_delete(
-        template_id: UUID,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_admin)
+    template_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     """Удалить шаблон"""
     template = await template_crud.get(db, template_id)
     if not template:
-        return RedirectResponse(
-            url='/templates?error=Шаблон не найден',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/templates?error=Шаблон не найден', status_code=status.HTTP_303_SEE_OTHER)
 
     success = await template_crud.delete(db, template_id)
 
     if success:
         logger.info(f'Шаблон "{template.name}" (id={template_id}) удалён пользователем {current_user.login}')
-        return RedirectResponse(
-            url='/templates?success=Шаблон успешно удалён',
-            status_code=status.HTTP_303_SEE_OTHER
-        )
+        return RedirectResponse(url='/templates?success=Шаблон успешно удалён', status_code=status.HTTP_303_SEE_OTHER)
     else:
         return RedirectResponse(
-            url='/templates?error=Ошибка при удалении шаблона',
-            status_code=status.HTTP_303_SEE_OTHER
+            url='/templates?error=Ошибка при удалении шаблона', status_code=status.HTTP_303_SEE_OTHER
         )
 
 
 @router.post('/templates/preview')
 async def template_preview(
-        request: Request,
-        code: str = Form(...),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    request: Request,
+    code: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Предпросмотр этикетки: Labelary -> локальный zplr/PIL."""
     if not code.strip():
@@ -544,18 +476,16 @@ async def template_preview(
         )
     except Exception as e:
         logger.error(f'Ошибка рендеринга предпросмотра: {e}')
-        raise HTTPException(
-            status_code=500,
-            detail=f'Ошибка генерации предпросмотра: {str(e)}'
-        )
+        raise HTTPException(status_code=500, detail=f'Ошибка генерации предпросмотра: {str(e)}')
+
 
 @router.get('/templates/new', response_class=HTMLResponse)
 async def template_new_page(
-        request: Request,
-        product_id: Optional[UUID] = Query(None),
-        printer_id: Optional[UUID] = Query(None),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    request: Request,
+    product_id: Optional[UUID] = Query(None),
+    printer_id: Optional[UUID] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Страница создания нового шаблона с предзаполнением"""
     # Получаем все продукты и принтеры для выпадающих списков
@@ -572,26 +502,33 @@ async def template_new_page(
             'user': current_user,
             'prefill_product_id': str(product_id) if product_id else None,
             'prefill_printer_id': str(printer_id) if printer_id else None,
-            'is_new_template': True
-        }
+            'is_new_template': True,
+        },
     )
+
 
 @router.get('/templates/by-product/{product_id}', response_class=HTMLResponse)
 async def templates_by_product(
-        product_id: UUID,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    product_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Получить шаблоны для конкретного продукта"""
     # Получаем шаблоны продукта
-    templates_list = (await db.execute(
-        select(CodeTemplate)
-        .join(Product, CodeTemplate.product_id == Product.id)
-        .join(Printer, CodeTemplate.printer_id == Printer.id)
-        .where(CodeTemplate.product_id == product_id)
-        .order_by(CodeTemplate.name)
-    )).scalars().all()
+    templates_list = (
+        (
+            await db.execute(
+                select(CodeTemplate)
+                .join(Product, CodeTemplate.product_id == Product.id)
+                .join(Printer, CodeTemplate.printer_id == Printer.id)
+                .where(CodeTemplate.product_id == product_id)
+                .order_by(CodeTemplate.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     # Получаем все продукты и принтеры для фильтров
     products = (await db.execute(select(Product).order_by(Product.name))).scalars().all()
@@ -609,16 +546,14 @@ async def templates_by_product(
             'printers': printers,
             'user': current_user,
             'product_filter': str(product_id),
-            'page_title': f'Шаблоны для продукта: {product.name}' if product else 'Шаблоны продукта'
-        }
+            'page_title': f'Шаблоны для продукта: {product.name}' if product else 'Шаблоны продукта',
+        },
     )
 
 
 @router.get('/api/templates/product/{product_id}')
 async def get_templates_by_product(
-        product_id: UUID,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    product_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Получить список шаблонов для продукта (для модального окна)"""
     # Получаем шаблоны с принтерами
@@ -639,38 +574,33 @@ async def get_templates_by_product(
             "uip_include_batch": bool(t.uip_include_batch),
             "is_print_gtin_unit": bool(t.is_print_gtin_unit),
             "printer_name": t.printer.name if t.printer else "Неизвестный принтер",
-            "created_at": t.created_at.isoformat()
+            "created_at": t.created_at.isoformat(),
         }
         for t in result_templates
     ]
 
-    return {
-        "success": True,
-        "product_id": str(product_id),
-        "templates": templates_data,
-        "count": len(templates_data)
-    }
+    return {"success": True, "product_id": str(product_id), "templates": templates_data, "count": len(templates_data)}
 
 
 @router.post('/templates/preview/render')
 async def render_template_preview(
-        request: Request,
-        zpl_code: str = Form(...),
-        batch_number: str = Form('01'),
-        marking_date: str = Form('260305'),   # формат YYMMDD
-        expiration_date: str = Form(''),      # формат YYMMDD, если пусто — вычисляется
-        product_id: str = Form(''),           # id продукта: срок годности берётся из БД
-        date_expiration: str = Form(''),      # срок годности в днях (запасной вариант)
-        first_box: int = Form(1),
-        current_box: int = Form(1),
-        gtin: str = Form(''),
-        gtin_unit: str = Form(''),
-        article: str = Form(''),
-        datamatrix: str = Form(''),
-        uip_include_batch: bool = Form(False),
-        disable_dm_positioning: bool = Form(False),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    request: Request,
+    zpl_code: str = Form(...),
+    batch_number: str = Form('01'),
+    marking_date: str = Form('260305'),  # формат YYMMDD
+    expiration_date: str = Form(''),  # формат YYMMDD, если пусто — вычисляется
+    product_id: str = Form(''),  # id продукта: срок годности берётся из БД
+    date_expiration: str = Form(''),  # срок годности в днях (запасной вариант)
+    first_box: int = Form(1),
+    current_box: int = Form(1),
+    gtin: str = Form(''),
+    gtin_unit: str = Form(''),
+    article: str = Form(''),
+    datamatrix: str = Form(''),
+    uip_include_batch: bool = Form(False),
+    disable_dm_positioning: bool = Form(False),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Рендеринг предпросмотра шаблона с подстановкой значений.
@@ -720,7 +650,8 @@ async def render_template_preview(
         # Рендер ZPL → PNG: Labelary -> локальный zplr/PIL.
         try:
             png_bytes, engine = await asyncio.to_thread(
-                render_preview_png, preview_code,
+                render_preview_png,
+                preview_code,
             )
             headers = {'X-Render-Engine': engine}
 
@@ -739,7 +670,8 @@ async def render_template_preview(
                     headers['X-DM-Layout'] = layout_header
             except Exception as layout_err:  # noqa: BLE001 - превью важнее
                 logger.warning(
-                    'Не удалось вычислить раскладку DataMatrix: %s', layout_err,
+                    'Не удалось вычислить раскладку DataMatrix: %s',
+                    layout_err,
                 )
 
             return Response(
@@ -749,38 +681,32 @@ async def render_template_preview(
             )
         except Exception as e:
             logger.error(f'Ошибка рендеринга предпросмотра: {e}')
-            raise HTTPException(
-                status_code=500,
-                detail=f'Ошибка генерации предпросмотра: {str(e)}'
-            )
+            raise HTTPException(status_code=500, detail=f'Ошибка генерации предпросмотра: {str(e)}')
 
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f'Ошибка рендеринга предпросмотра: {e}')
-        raise HTTPException(
-            status_code=500,
-            detail=f'Ошибка генерации предпросмотра: {str(e)}'
-        )
+        raise HTTPException(status_code=500, detail=f'Ошибка генерации предпросмотра: {str(e)}')
 
 
 @router.post('/templates/preview/placeholders')
 async def template_preview_placeholders(
-        request: Request,
-        zpl_code: str = Form(...),
-        batch_number: str = Form('01'),
-        marking_date: str = Form('260305'),   # формат YYMMDD
-        expiration_date: str = Form(''),      # формат YYMMDD, если пусто — вычисляется
-        product_id: str = Form(''),           # id продукта: срок годности берётся из БД
-        date_expiration: str = Form(''),      # срок годности в днях (запасной вариант)
-        current_box: int = Form(1),
-        gtin: str = Form(''),
-        gtin_unit: str = Form(''),
-        article: str = Form(''),
-        datamatrix: str = Form(''),
-        uip_include_batch: bool = Form(False),
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+    request: Request,
+    zpl_code: str = Form(...),
+    batch_number: str = Form('01'),
+    marking_date: str = Form('260305'),  # формат YYMMDD
+    expiration_date: str = Form(''),  # формат YYMMDD, если пусто — вычисляется
+    product_id: str = Form(''),  # id продукта: срок годности берётся из БД
+    date_expiration: str = Form(''),  # срок годности в днях (запасной вариант)
+    current_box: int = Form(1),
+    gtin: str = Form(''),
+    gtin_unit: str = Form(''),
+    article: str = Form(''),
+    datamatrix: str = Form(''),
+    uip_include_batch: bool = Form(False),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Список плейсхолдеров шаблона и подставляемых в них значений.
 
@@ -825,29 +751,28 @@ async def template_preview_placeholders(
             for placeholder, description in PLACEHOLDER_INFO
         ]
 
-        return JSONResponse({
-            'placeholders': items,
-            'used_count': sum(1 for item in items if item['used']),
-        })
+        return JSONResponse(
+            {
+                'placeholders': items,
+                'used_count': sum(1 for item in items if item['used']),
+            }
+        )
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f'Ошибка получения плейсхолдеров: {e}')
-        raise HTTPException(
-            status_code=500,
-            detail=f'Ошибка получения плейсхолдеров: {str(e)}'
-        )
+        raise HTTPException(status_code=500, detail=f'Ошибка получения плейсхолдеров: {str(e)}')
 
 
 @router.post('/templates/preview/render_local')
 async def render_template_preview_local(
-        request: Request,
-        zpl_code: str = Form(...),
-        batch_number: str = Form('01'),
-        marking_date: str = Form(''),
-        first_box: int = Form(1),
-        current_box: int = Form(1),
-        current_user: dict = Depends(get_current_user),
+    request: Request,
+    zpl_code: str = Form(...),
+    batch_number: str = Form('01'),
+    marking_date: str = Form(''),
+    first_box: int = Form(1),
+    current_box: int = Form(1),
+    current_user: dict = Depends(get_current_user),
 ):
     """
     Генерирует PNG-превью этикетки по ZPL-коду.
@@ -869,7 +794,7 @@ async def render_template_preview_local(
         png_bytes = await render_zpl_preview(
             zpl_code=zpl_code,
             params=params,
-            use_zebrash=True  # Можно сделать настраиваемым
+            use_zebrash=True,  # Можно сделать настраиваемым
         )
 
         return Response(
@@ -878,18 +803,12 @@ async def render_template_preview_local(
             headers={
                 'Cache-Control': 'no-cache, no-store, must-revalidate',
                 'X-Render-Engine': 'zebrash',  # Для отладки
-            }
+            },
         )
 
     except ZPLRenderError as e:
         logger.error(f"Ошибка рендеринга превью: {e}")
-        raise HTTPException(
-            status_code=400,
-            detail=f"Ошибка генерации превью: {str(e)}"
-        )
+        raise HTTPException(status_code=400, detail=f"Ошибка генерации превью: {str(e)}")
     except Exception:
         logger.exception("Неожиданная ошибка при рендеринге превью")
-        raise HTTPException(
-            status_code=500,
-            detail="Внутренняя ошибка сервера при генерации превью"
-        )
+        raise HTTPException(status_code=500, detail="Внутренняя ошибка сервера при генерации превью")

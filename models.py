@@ -22,6 +22,7 @@ from datetime_types import MoscowDateTime
 
 class Workshop(Base):
     """Цеха."""
+
     __tablename__ = "workshops"
     __table_args__ = {"comment": "Цеха"}
 
@@ -40,12 +41,15 @@ class Workshop(Base):
 
 class Line(Base):
     """Линии."""
+
     __tablename__ = "lines"
     __table_args__ = {"comment": "Линии"}
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
-    workshop_id = Column(UUID(as_uuid=True), ForeignKey('workshops.id', ondelete='CASCADE'), nullable=False, comment='id цеха')
+    workshop_id = Column(
+        UUID(as_uuid=True), ForeignKey('workshops.id', ondelete='CASCADE'), nullable=False, comment='id цеха'
+    )
     name = Column(String(50), index=True, unique=True, nullable=False, comment='Наименования')
     created_at = Column(MoscowDateTime(), server_default=func.now(), comment='Дата добавления')
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now(), comment='Дата редактирования')
@@ -61,6 +65,7 @@ class Line(Base):
 
 class Printer(Base):
     """Принтеры."""
+
     __tablename__ = "printers"
     __table_args__ = {"comment": "Принтеры"}
 
@@ -70,11 +75,21 @@ class Printer(Base):
     name = Column(String(50), index=True, unique=True, nullable=False, comment='Наименование')
     ip_address = Column(String(45), index=True, unique=True, nullable=False, comment='IP-адрес')
     port_address = Column(Integer, default=9100, index=True, nullable=False, comment='Порт')
-    printer_type = Column(String(20), default='zebra', nullable=False, server_default='zebra', comment='Тип принтера (см. helpers/printer_drivers.py)')
+    printer_type = Column(
+        String(20),
+        default='zebra',
+        nullable=False,
+        server_default='zebra',
+        comment='Тип принтера (см. helpers/printer_drivers.py)',
+    )
     # Контроль очереди принтера: держим не больше buffer_limit этикеток «в полёте»
     # Для TSC-аппликаторов особенно важно — при большом буфере принтер перестаёт отвечать на статус.
-    buffer_limit = Column(Integer, default=25, nullable=False, server_default='25', comment='Макс. этикеток в очереди принтера')
-    batch_size = Column(Integer, default=5, nullable=False, server_default='5', comment='Отправка пачками по N этикеток')
+    buffer_limit = Column(
+        Integer, default=25, nullable=False, server_default='25', comment='Макс. этикеток в очереди принтера'
+    )
+    batch_size = Column(
+        Integer, default=5, nullable=False, server_default='5', comment='Отправка пачками по N этикеток'
+    )
     created_at = Column(MoscowDateTime(), server_default=func.now(), comment='Дата добавления')
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now(), comment='Дата редактирования')
 
@@ -89,6 +104,7 @@ class Printer(Base):
 
 class Role(Base):
     """Роли."""
+
     __tablename__ = "roles"
     __table_args__ = {"comment": "Роли"}
 
@@ -109,6 +125,7 @@ class Role(Base):
 
 class User(Base):
     """Пользователи."""
+
     __tablename__ = "users"
     __table_args__ = {"comment": "Пользователи"}
 
@@ -134,6 +151,7 @@ class User(Base):
 
 class Product(Base):
     """Продукты."""
+
     __tablename__ = "products"
     __table_args__ = {"comment": "Продукты"}
 
@@ -143,7 +161,12 @@ class Product(Base):
     name = Column(String(200), nullable=False, comment='Наименование')
     gtin = Column(String(50), unique=True, nullable=False, comment='GTIN групповой упаковки')
     gtin_unit = Column(String(50), unique=True, nullable=True, comment='GTIN единицы продукции (для УИП/DataMatrix)')
-    external_uuid = Column(String(100), index=True, nullable=True, comment='UUID продукта во внешнем сервисе кодов (для DataMatrix-кодов по UUID)')
+    external_uuid = Column(
+        String(100),
+        index=True,
+        nullable=True,
+        comment='UUID продукта во внешнем сервисе кодов (для DataMatrix-кодов по UUID)',
+    )
     other_codes_1c = Column(Text, nullable=True, comment='Другие коды 1C')
     date_expiration = Column(Integer, nullable=False, comment='Срок годности в днях')
     created_at = Column(MoscowDateTime(), server_default=func.now())
@@ -158,20 +181,45 @@ class Product(Base):
 
 class CodeTemplate(Base):
     """Коды шаблонов."""
+
     __tablename__ = "code_templates"
     __table_args__ = {"comment": "Коды шаблонов"}
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
-    product_id = Column(UUID(as_uuid=True), ForeignKey('products.id', ondelete='CASCADE'), nullable=False, comment='id продукта')
-    printer_id = Column(UUID(as_uuid=True), ForeignKey('printers.id', ondelete='CASCADE'), nullable=False, comment='id принтера')
+    product_id = Column(
+        UUID(as_uuid=True), ForeignKey('products.id', ondelete='CASCADE'), nullable=False, comment='id продукта'
+    )
+    printer_id = Column(
+        UUID(as_uuid=True), ForeignKey('printers.id', ondelete='CASCADE'), nullable=False, comment='id принтера'
+    )
     print_code = Column(Text, nullable=False, comment='Код шаблона')
     name = Column(String(200), nullable=False, comment='Наименование')
     is_active = Column(Boolean, default=True, comment='Активен')
-    uip_include_batch = Column(Boolean, default=False, nullable=False, server_default='false', comment='Включать партию в УИП')
-    is_print_gtin_unit = Column(Boolean, default=False, nullable=False, server_default='false', comment='Печатать DataMatrix-коды из внешнего сервиса (плейсхолдер {datamatrix})')
-    label_type = Column(String(20), default='group', nullable=False, server_default='group', comment='Назначение шаблона: unit — потребительская упаковка, group — групповая упаковка/набор')
-    disable_dm_positioning = Column(Boolean, default=False, nullable=False, server_default='false', comment='Выключить позиционирование DataMatrix в редакторе (не показывать координаты и рамки)')
+    uip_include_batch = Column(
+        Boolean, default=False, nullable=False, server_default='false', comment='Включать партию в УИП'
+    )
+    is_print_gtin_unit = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default='false',
+        comment='Печатать DataMatrix-коды из внешнего сервиса (плейсхолдер {datamatrix})',
+    )
+    label_type = Column(
+        String(20),
+        default='group',
+        nullable=False,
+        server_default='group',
+        comment='Назначение шаблона: unit — потребительская упаковка, group — групповая упаковка/набор',
+    )
+    disable_dm_positioning = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default='false',
+        comment='Выключить позиционирование DataMatrix в редакторе (не показывать координаты и рамки)',
+    )
     created_at = Column(MoscowDateTime(), server_default=func.now(), comment='Дата добавления')
     edited_at = Column(MoscowDateTime(), server_default=func.now(), onupdate=func.now(), comment='Дата редактирования')
 
@@ -186,18 +234,23 @@ class CodeTemplate(Base):
 
 class WorkshopUser(Base):
     """Пользователи цеха."""
+
     __tablename__ = "workshop_users"
     __table_args__ = (
         UniqueConstraint('user_id', 'workshop_id', name='uq_workshop_user'),
         Index('ix_workshop_users_user_active', 'user_id', 'is_active'),
         Index('ix_workshop_users_workshop_active', 'workshop_id', 'is_active'),
-        {"comment": "Привязка пользователей к цехам"}
+        {"comment": "Привязка пользователей к цехам"},
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, comment='id пользователя')
-    workshop_id = Column(UUID(as_uuid=True), ForeignKey('workshops.id', ondelete='CASCADE'), nullable=False, comment='id цеха')
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, comment='id пользователя'
+    )
+    workshop_id = Column(
+        UUID(as_uuid=True), ForeignKey('workshops.id', ondelete='CASCADE'), nullable=False, comment='id цеха'
+    )
     line_id = Column(UUID(as_uuid=True), ForeignKey('lines.id', ondelete='SET NULL'), nullable=True, comment='id линии')
     role_in_workshop = Column(String(50), default='master', nullable=False, comment='Роль в цеху')
     is_active = Column(Boolean, default=True, nullable=False, comment='Доступ к цеху')
@@ -215,19 +268,34 @@ class WorkshopUser(Base):
 
 class PrintJob(Base):
     """Задания на печать этикеток."""
+
     __tablename__ = 'print_jobs'
     __table_args__ = (
         Index('ix_print_jobs_user_status', 'user_id', 'status'),
         Index('ix_print_jobs_created_at', 'created_at'),
-        {'comment': 'Задания на печать этикеток'}
+        {'comment': 'Задания на печать этикеток'},
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, comment='id пользователя')
-    product_id = Column(UUID(as_uuid=True), ForeignKey('products.id', ondelete='CASCADE'), nullable=True, comment='id продукта (NULL — печать DataMatrix из файла)')
-    printer_id = Column(UUID(as_uuid=True), ForeignKey('printers.id', ondelete='CASCADE'), nullable=False, comment='id принтер')
-    template_id = Column(UUID(as_uuid=True), ForeignKey('code_templates.id', ondelete='CASCADE'), nullable=True, comment='id шаблона (NULL — печать DataMatrix из файла)')
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, comment='id пользователя'
+    )
+    product_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey('products.id', ondelete='CASCADE'),
+        nullable=True,
+        comment='id продукта (NULL — печать DataMatrix из файла)',
+    )
+    printer_id = Column(
+        UUID(as_uuid=True), ForeignKey('printers.id', ondelete='CASCADE'), nullable=False, comment='id принтер'
+    )
+    template_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey('code_templates.id', ondelete='CASCADE'),
+        nullable=True,
+        comment='id шаблона (NULL — печать DataMatrix из файла)',
+    )
 
     batch_number = Column(String(50), nullable=False, comment='Номер партии')
     source_file = Column(String(255), nullable=True, comment='Имя файла при печати DataMatrix из файла')
@@ -240,7 +308,8 @@ class PrintJob(Base):
     error_message = Column(Text, nullable=True, comment='Сообщение об ошибке')
     printed_count = Column(Integer, default=0, comment='Количество напечатанных этикеток')
     task_payload = Column(
-        LargeBinary, nullable=True,
+        LargeBinary,
+        nullable=True,
         comment='Сжатый JSON с параметрами PrintTask для восстановления после рестарта',
     )
     created_at = Column(MoscowDateTime(), server_default=func.now())

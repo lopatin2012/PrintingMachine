@@ -17,9 +17,7 @@ from routers.print_job import (
     ensure_codes_amount,
 )
 
-PRINT_JOBS_HTML = (
-    Path(__file__).resolve().parents[2] / 'templates' / 'print_jobs.html'
-)
+PRINT_JOBS_HTML = Path(__file__).resolve().parents[2] / 'templates' / 'print_jobs.html'
 
 
 def read_print_jobs_html() -> str:

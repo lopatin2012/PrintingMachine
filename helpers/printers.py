@@ -68,8 +68,11 @@ def build_uip_codes(
     gs1_marking = marking_date.strftime('%y%m%d')
     return [
         build_uip_datamatrix(
-            gtin or '', gtin_unit or '', article or '',
-            gs1_marking, f'{box:05d}',
+            gtin or '',
+            gtin_unit or '',
+            article or '',
+            gs1_marking,
+            f'{box:05d}',
         )
         for box in range(first_box, first_box + max(0, amount))
     ]
@@ -166,9 +169,9 @@ def _parse_zebra_hs(response: bytes) -> dict:
         'buffer_full': buffer_full,
         'formats_in_buffer': formats_in_buffer,
         'partial_format': partial_format,
-        'message': 'Готов к печати' if not errors and not paused else (
-            'Пауза' if paused and not errors else '; '.join(errors)
-        ),
+        'message': 'Готов к печати'
+        if not errors and not paused
+        else ('Пауза' if paused and not errors else '; '.join(errors)),
         'raw_first_line': first_line,
         'raw_full': raw[:200] + ('...' if len(raw) > 200 else ''),
     }
@@ -284,9 +287,12 @@ PLACEHOLDER_INFO = [
     ('{uip_article}', 'Артикул продукта'),
     ('{uip_marking_date}', 'Дата производства в УИП (ГГММДД)'),
     ('{uip_batch}', 'Серийная часть УИП (партия или нули)'),
-    ('{UIP}', 'DataMatrix (GS1): (01) GTIN групповой упаковки, '
-              '(11) дата ГГММДД, (10) артикул + 7 нулей, '
-              '(21) номер коробки (5 знаков), (90) GTIN единицы продукции'),
+    (
+        '{UIP}',
+        'DataMatrix (GS1): (01) GTIN групповой упаковки, '
+        '(11) дата ГГММДД, (10) артикул + 7 нулей, '
+        '(21) номер коробки (5 знаков), (90) GTIN единицы продукции',
+    ),
     ('{gs1_128_marking_date}', 'GS1: дата маркировки (ГГММДД)'),
     ('{gs1_128_expiry_date}', 'GS1: срок годности (ГГММДД)'),
     ('{gs1_128_expiration_date}', 'GS1: срок годности, алиас (ГГММДД)'),
@@ -314,7 +320,7 @@ def compute_placeholder_values(
     gtin_unit: str = '',
     article: str = '',
     uip_include_batch: bool = True,
-    datamatrix: str = ''
+    datamatrix: str = '',
 ) -> dict:
     """Возвращает словарь {плейсхолдер: значение} для подсказки в редакторе.
 
@@ -355,7 +361,11 @@ def compute_placeholder_values(
         '{uip_marking_date}': gs1_marking,
         '{uip_batch}': uip_batch_value,
         '{UIP}': build_uip_datamatrix(
-            clean_gtin, clean_gtin_unit, clean_article, gs1_marking, box_str,
+            clean_gtin,
+            clean_gtin_unit,
+            clean_article,
+            gs1_marking,
+            box_str,
         ),
         '{gs1_128_marking_date}': gs1_marking,
         '{gs1_128_expiry_date}': gs1_expiration,
@@ -457,8 +467,8 @@ def substitute_placeholders(
     gs1_marking = marking_date.strftime('%y%m%d')
     gs1_expiration = expiration_date.strftime('%y%m%d')
     zpl_code = zpl_code.replace('{gs1_128_marking_date}', gs1_marking)
-    zpl_code = zpl_code.replace('{gs1_128_expiry_date}', gs1_expiration) # основное
-    zpl_code = zpl_code.replace('{gs1_128_expiration_date}', gs1_expiration) # alias
+    zpl_code = zpl_code.replace('{gs1_128_expiry_date}', gs1_expiration)  # основное
+    zpl_code = zpl_code.replace('{gs1_128_expiration_date}', gs1_expiration)  # alias
 
     # ── UIP (DataMatrix): дата производства (ГГММДД) ──────────────────────────
     zpl_code = zpl_code.replace('{uip_marking_date}', gs1_marking)
@@ -469,8 +479,8 @@ def substitute_placeholders(
     # Добавляем символ-разделитель.
     zpl_code = zpl_code.replace('{gs1_gs}', '')
 
-    zpl_code = zpl_code.replace('{gs1_128_batch}', gs1_party) # основное
-    zpl_code = zpl_code.replace('{gs1_128_batch_number}', gs1_party) # alias
+    zpl_code = zpl_code.replace('{gs1_128_batch}', gs1_party)  # основное
+    zpl_code = zpl_code.replace('{gs1_128_batch_number}', gs1_party)  # alias
 
     # ── UIP (DataMatrix): серийная часть (партия или нули) ────────────────────
     # Серийная часть УИП = 12 знаков (артикул + партия/нули), поэтому итоговый
@@ -491,8 +501,8 @@ def substitute_placeholders(
 
     # ── GS1-128: номер коробки ───────────────────────────────────────────────
     box_str = f"{current_box:05d}"
-    zpl_code = zpl_code.replace('{gs1_128_current_box}', box_str) # основное
-    zpl_code = zpl_code.replace('{current_box}', box_str) # alias
+    zpl_code = zpl_code.replace('{gs1_128_current_box}', box_str)  # основное
+    zpl_code = zpl_code.replace('{current_box}', box_str)  # alias
 
     # ── UIP: DataMatrix на всю упаковку ──────────────────────────────────────
     # GS1-строка: (01) GTIN групповой упаковки, (11) дата ГГММДД,
@@ -501,7 +511,11 @@ def substitute_placeholders(
     # помечаем поле маркером: рендерер поставит FNC1 только в начале, а GS
     # внутри оставит данными (см. replace_datamatrix_with_graphics).
     uip_value = build_uip_datamatrix(
-        gtin or '', gtin_unit or '', article or '', gs1_marking, box_str,
+        gtin or '',
+        gtin_unit or '',
+        article or '',
+        gs1_marking,
+        box_str,
     )
     if mark_uip:
         uip_value = UIP_DM_MARKER + uip_value
@@ -527,6 +541,7 @@ def substitute_placeholders(
         zpl_code = zpl_code.strip() + '\n^XZ'
 
     return zpl_code
+
 
 def build_product_zpl(
     zpl_code: str,
@@ -573,6 +588,7 @@ def str_to_zpl_hex(text: str, encoding: str = 'UTF-8') -> str:
         encoded = text.encode(encoding, errors='replace')
     return ''.join(f'_{b:02X}' for b in encoded)
 
+
 def replace_cyrillic_in_zpl(zpl_code: str) -> str:
     """Замена всех кириллических символов в ZPL-коде на HEX-представление."""
     result = []
@@ -582,6 +598,7 @@ def replace_cyrillic_in_zpl(zpl_code: str) -> str:
         else:
             result.append(char)
     return ''.join(result)
+
 
 def send_zpl_safely(sock: socket.socket, data: bytes, chunk_size: int = 65536) -> None:
     """
@@ -620,12 +637,12 @@ def _parse_tsc_status(data: bytes) -> dict:
     Байты 3-4 — ошибки ('A' перегрев, 'D' ошибка головки, 'H' застревание
     резака, 'P' нехватка памяти, '`' головка открыта и т.д.).
     """
-    start = data.find(b'\x02')   # <STX>
-    end = data.find(b'\x03')     # <ETX>
+    start = data.find(b'\x02')  # <STX>
+    end = data.find(b'\x03')  # <ETX>
     if start == -1 or end == -1 or end - start < 5:
         return {'ok': False, 'error': 'Cannot parse <ESC>!S'}
 
-    msg, warn, err1, err2 = data[start + 1:start + 5]
+    msg, warn, err1, err2 = data[start + 1 : start + 5]
     errors = []
     if err1 == 0x41:
         errors.append('перегрев печатающей головки')
@@ -648,9 +665,9 @@ def _parse_tsc_status(data: bytes) -> dict:
     if err2 == 0x60:
         errors.append('открыта печатающая головка')
 
-    paused = msg == 0x60     # '`'
+    paused = msg == 0x60  # '`'
     printing = msg in (0x50, 0x57)  # 'P' / 'W'
-    buffer_full = warn == 0x48      # 'H'
+    buffer_full = warn == 0x48  # 'H'
 
     return {
         'ok': True,
@@ -661,15 +678,14 @@ def _parse_tsc_status(data: bytes) -> dict:
         'buffer_full': buffer_full,
         # Количество форматов TSC недоступно хосту (см. docstring).
         'formats_in_buffer': '?',
-        'message': 'Готов к печати' if not errors and not paused else (
-            'Идёт печать' if printing and not errors else '; '.join(errors) or 'Неизвестный статус'
-        ),
+        'message': 'Готов к печати'
+        if not errors and not paused
+        else ('Идёт печать' if printing and not errors else '; '.join(errors) or 'Неизвестный статус'),
         'raw': f"{chr(msg)}{chr(warn)}{chr(err1)}{chr(err2)}",
     }
 
 
-def check_printer_status_on_socket(sock, printer_type: str = 'zebra',
-                                   timeout: float = 1.0) -> dict:
+def check_printer_status_on_socket(sock, printer_type: str = 'zebra', timeout: float = 1.0) -> dict:
     """Статус принтера по УЖЕ ОТКРЫТОМУ сокету (immediate-команды).
 
     Используется во время печати: некоторые TSC-принтеры (PEX) сбрасывают
@@ -680,6 +696,7 @@ def check_printer_status_on_socket(sock, printer_type: str = 'zebra',
     драйверу (helpers/printer_drivers.py).
     """
     from helpers.printer_drivers import get_driver_or_default
+
     return get_driver_or_default(printer_type).status_on_socket(sock, timeout)
 
 
@@ -799,9 +816,9 @@ def check_printer_status_tsc(ip: str, port: int = 9100, timeout: float = 3.0) ->
             # <ESC>!? не даёт информации о буфере — контроль недоступен.
             'buffer_full': False,
             'formats_in_buffer': '?',
-            'message': 'Готов к печати' if not errors and not paused else (
-                'Идёт печать' if printing and not errors else '; '.join(errors) or 'Неизвестный статус'
-            ),
+            'message': 'Готов к печати'
+            if not errors and not paused
+            else ('Идёт печать' if printing and not errors else '; '.join(errors) or 'Неизвестный статус'),
             'raw': f'0x{status:02X}',
         }
     except ConnectionRefusedError:
@@ -817,9 +834,7 @@ def check_printer_status_tsc(ip: str, port: int = 9100, timeout: float = 3.0) ->
         return {'ok': False, 'error': str(e)}
 
 
-def check_printer_status_by_type(ip: str, port: int = 9100,
-                                 printer_type: str = 'zebra',
-                                 timeout: float = 3.0) -> dict:
+def check_printer_status_by_type(ip: str, port: int = 9100, printer_type: str = 'zebra', timeout: float = 3.0) -> dict:
     """Проверка статуса принтера по его типу.
 
     Запрос и формат ответа зависят от типа принтера (Zebra — ~HS,
@@ -828,6 +843,7 @@ def check_printer_status_by_type(ip: str, port: int = 9100,
     новые типы без правки этого модуля.
     """
     from helpers.printer_drivers import get_driver_or_default
+
     return get_driver_or_default(printer_type).status(ip, port, timeout)
 
 
@@ -861,15 +877,10 @@ def printer_unavailable_message(printer_name: str, status: dict) -> str:
     POST /printing/start (авторитетная проверка перед запросом кодов).
     """
     reason = describe_printer_unavailable(status)
-    return (
-        f'Принтер "{printer_name}" недоступен: {reason}. '
-        f'Задание не создано, коды DataMatrix не запрашивались.'
-    )
+    return f'Принтер "{printer_name}" недоступен: {reason}. Задание не создано, коды DataMatrix не запрашивались.'
 
 
-
-def send_printer_command(ip: str, port: int, command: bytes,
-                         timeout: float = 5.0) -> dict:
+def send_printer_command(ip: str, port: int, command: bytes, timeout: float = 5.0) -> dict:
     """Отправка одиночной команды на принтер по TCP."""
     try:
         with socket.create_connection((ip, port), timeout=timeout) as sock:
@@ -887,12 +898,14 @@ def clear_printer_queue(ip: str, port: int = 9100, printer_type: str = 'zebra') 
     определяется драйвером (helpers/printer_drivers.py).
     """
     from helpers.printer_drivers import get_driver_or_default
+
     return get_driver_or_default(printer_type).clear_queue(ip, port)
 
 
 def restart_printer(ip: str, port: int = 9100, printer_type: str = 'zebra') -> dict:
     """Перезапуск принтера (Zebra — ~JR, TSC — <ESC>!C)."""
     from helpers.printer_drivers import get_driver_or_default
+
     return get_driver_or_default(printer_type).restart(ip, port)
 
 
@@ -905,13 +918,12 @@ def restart_printer(ip: str, port: int = 9100, printer_type: str = 'zebra') -> d
 # «зависали» страницы при печати или недоступном принтере. Обёртки выполняют
 # вызовы в отдельном потоке (asyncio.to_thread), не трогая event loop.
 
-async def check_printer_status_async(ip: str, port: int = 9100,
-                                     printer_type: str = 'zebra',
-                                     timeout: float = 3.0) -> dict:
+
+async def check_printer_status_async(
+    ip: str, port: int = 9100, printer_type: str = 'zebra', timeout: float = 3.0
+) -> dict:
     """Проверка статуса принтера без блокировки event loop."""
-    return await asyncio.to_thread(
-        check_printer_status_by_type, ip, port, printer_type, timeout
-    )
+    return await asyncio.to_thread(check_printer_status_by_type, ip, port, printer_type, timeout)
 
 
 def recover_partial_format(ip: str, port: int = 9100, timeout: float = 3.0) -> dict:
@@ -933,28 +945,23 @@ def recover_partial_format(ip: str, port: int = 9100, timeout: float = 3.0) -> d
     except (socket.timeout, ConnectionError, OSError) as e:
         logger.warning(
             "Не удалось пересинхронизировать формат на принтере %s:%d: %s",
-            ip, port, e,
+            ip,
+            port,
+            e,
         )
         return {'success': False, 'error': str(e)}
 
 
-async def recover_partial_format_async(ip: str, port: int = 9100,
-                                       timeout: float = 3.0) -> dict:
+async def recover_partial_format_async(ip: str, port: int = 9100, timeout: float = 3.0) -> dict:
     """Пересинхронизация ZPL-формата без блокировки event loop."""
     return await asyncio.to_thread(recover_partial_format, ip, port, timeout)
 
 
-async def clear_printer_queue_async(ip: str, port: int = 9100,
-                                    printer_type: str = 'zebra') -> dict:
+async def clear_printer_queue_async(ip: str, port: int = 9100, printer_type: str = 'zebra') -> dict:
     """Очистка очереди печати (Zebra ~JA / TSC CLS) без блокировки event loop."""
-    return await asyncio.to_thread(
-        clear_printer_queue, ip, port, printer_type
-    )
+    return await asyncio.to_thread(clear_printer_queue, ip, port, printer_type)
 
 
-async def restart_printer_async(ip: str, port: int = 9100,
-                                printer_type: str = 'zebra') -> dict:
+async def restart_printer_async(ip: str, port: int = 9100, printer_type: str = 'zebra') -> dict:
     """Перезапуск принтера (Zebra ~JR / TSC <ESC>!C) без блокировки event loop."""
-    return await asyncio.to_thread(
-        restart_printer, ip, port, printer_type
-    )
+    return await asyncio.to_thread(restart_printer, ip, port, printer_type)

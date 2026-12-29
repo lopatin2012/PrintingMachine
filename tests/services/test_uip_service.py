@@ -78,6 +78,7 @@ def _run(coro):
 
 # ─── build_uip ───────────────────────────────────────────────────────────────
 
+
 def test_build_uip_matches_service_format():
     assert build_uip(GTIN_UNIT, MARKING_DATE, ARTICLE) == UIP
     assert len(UIP) == 32
@@ -111,19 +112,21 @@ def test_build_uip_requires_article():
 
 # ─── check_uip_status ────────────────────────────────────────────────────────
 
+
 def test_check_returns_service_payload():
     payload = {
-        'number': UIP, 'status': 'registered',
-        'status_display': 'Зарегистрирован', 'is_active': True, 'detail': None,
+        'number': UIP,
+        'status': 'registered',
+        'status_display': 'Зарегистрирован',
+        'is_active': True,
+        'detail': None,
     }
     _FakeClient.response = _FakeResponse(payload)
 
     data = _run(check_uip_status(UIP))
 
     assert data == payload
-    assert _FakeClient.last_get['url'].endswith(
-        f'/uip/api/v1/status_parties/{UIP}/'
-    )
+    assert _FakeClient.last_get['url'].endswith(f'/uip/api/v1/status_parties/{UIP}/')
     assert 'Authorization' not in _FakeClient.last_get['headers']
 
 
@@ -138,8 +141,7 @@ def test_check_sends_token_when_configured(monkeypatch):
 
 def test_check_not_found_uses_detail():
     _FakeClient.response = _FakeResponse(
-        {'number': UIP, 'is_active': False,
-         'detail': 'УИП не найден в системе'},
+        {'number': UIP, 'is_active': False, 'detail': 'УИП не найден в системе'},
         status_code=404,
     )
     with pytest.raises(UIPServiceError, match='не найден в системе'):
@@ -149,8 +151,11 @@ def test_check_not_found_uses_detail():
 def test_check_inactive_draft_allowed_by_default():
     """Черновик (404) не мешает печати, пока UIP_BLOCK_DRAFT выключен."""
     payload = {
-        'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
-        'is_active': False, 'detail': 'УИП находится в статусе черновика',
+        'number': UIP,
+        'status': 'draft',
+        'status_display': 'Черновик',
+        'is_active': False,
+        'detail': 'УИП находится в статусе черновика',
     }
     _FakeClient.response = _FakeResponse(payload, status_code=404)
 
@@ -160,8 +165,13 @@ def test_check_inactive_draft_allowed_by_default():
 def test_check_inactive_draft_reports_status_when_block_enabled(monkeypatch):
     monkeypatch.setattr(svc, 'UIP_BLOCK_DRAFT', True)
     _FakeClient.response = _FakeResponse(
-        {'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
-         'is_active': False, 'detail': 'УИП находится в статусе черновика'},
+        {
+            'number': UIP,
+            'status': 'draft',
+            'status_display': 'Черновик',
+            'is_active': False,
+            'detail': 'УИП находится в статусе черновика',
+        },
         status_code=404,
     )
     with pytest.raises(UIPServiceError, match='Черновик'):
@@ -169,8 +179,7 @@ def test_check_inactive_draft_reports_status_when_block_enabled(monkeypatch):
 
 
 def test_check_http_error_without_json():
-    _FakeClient.response = _FakeResponse(raise_exc=ValueError('not json'),
-                                         status_code=500)
+    _FakeClient.response = _FakeResponse(raise_exc=ValueError('not json'), status_code=500)
     with pytest.raises(UIPServiceError, match='HTTP 500'):
         _run(check_uip_status(UIP))
 
@@ -189,11 +198,17 @@ def test_check_requires_number():
 
 # ─── get_uip_state (бейдж в интерфейсе) ────────────────────────────────────
 
+
 def test_state_ok_for_registered():
-    _FakeClient.response = _FakeResponse({
-        'number': UIP, 'status': 'registered',
-        'status_display': 'Зарегистрирован', 'is_active': True, 'detail': None,
-    })
+    _FakeClient.response = _FakeResponse(
+        {
+            'number': UIP,
+            'status': 'registered',
+            'status_display': 'Зарегистрирован',
+            'is_active': True,
+            'detail': None,
+        }
+    )
 
     state = _run(get_uip_state(UIP))
 
@@ -206,8 +221,13 @@ def test_state_ok_for_registered():
 
 def test_state_ok_for_draft_in_404_when_block_disabled():
     _FakeClient.response = _FakeResponse(
-        {'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
-         'is_active': False, 'detail': 'УИП находится в статусе черновика'},
+        {
+            'number': UIP,
+            'status': 'draft',
+            'status_display': 'Черновик',
+            'is_active': False,
+            'detail': 'УИП находится в статусе черновика',
+        },
         status_code=404,
     )
 
@@ -222,8 +242,13 @@ def test_state_ok_for_draft_in_404_when_block_disabled():
 def test_state_forbidden_for_draft_in_404_when_block_enabled(monkeypatch):
     monkeypatch.setattr(svc, 'UIP_BLOCK_DRAFT', True)
     _FakeClient.response = _FakeResponse(
-        {'number': UIP, 'status': 'draft', 'status_display': 'Черновик',
-         'is_active': False, 'detail': 'УИП находится в статусе черновика'},
+        {
+            'number': UIP,
+            'status': 'draft',
+            'status_display': 'Черновик',
+            'is_active': False,
+            'detail': 'УИП находится в статусе черновика',
+        },
         status_code=404,
     )
 
@@ -288,14 +313,17 @@ def test_state_error_for_empty_number():
 
 # ─── ensure_uip_active ───────────────────────────────────────────────────────
 
-@pytest.mark.parametrize('status', sorted(
-    set(svc.UIP_STATUS_LABELS) - svc.FORBIDDEN_UIP_STATUSES
-))
+
+@pytest.mark.parametrize('status', sorted(set(svc.UIP_STATUS_LABELS) - svc.FORBIDDEN_UIP_STATUSES))
 def test_ensure_allows_statuses_not_forbidden(status):
     _FakeClient.response = _FakeResponse({'status': status})
-    data = _run(ensure_uip_active(
-        gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
-    ))
+    data = _run(
+        ensure_uip_active(
+            gtin_unit=GTIN_UNIT,
+            marking_date=MARKING_DATE,
+            article=ARTICLE,
+        )
+    )
     assert data['status'] == status
     assert _FakeClient.last_get['url'].endswith(f'/status_parties/{UIP}/')
 
@@ -303,9 +331,13 @@ def test_ensure_allows_statuses_not_forbidden(status):
 def test_ensure_allows_draft_by_default():
     """Пока запрет черновика отключён, задание печати не блокируется."""
     _FakeClient.response = _FakeResponse({'status': 'draft'})
-    data = _run(ensure_uip_active(
-        gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
-    ))
+    data = _run(
+        ensure_uip_active(
+            gtin_unit=GTIN_UNIT,
+            marking_date=MARKING_DATE,
+            article=ARTICLE,
+        )
+    )
     assert data['status'] == 'draft'
 
 
@@ -315,9 +347,13 @@ def test_ensure_allows_inactive_draft_by_default():
         {'status': 'draft', 'status_display': 'Черновик', 'is_active': False},
         status_code=404,
     )
-    data = _run(ensure_uip_active(
-        gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
-    ))
+    data = _run(
+        ensure_uip_active(
+            gtin_unit=GTIN_UNIT,
+            marking_date=MARKING_DATE,
+            article=ARTICLE,
+        )
+    )
     assert data['status'] == 'draft'
 
 
@@ -325,17 +361,24 @@ def test_ensure_rejects_draft_when_block_enabled(monkeypatch):
     monkeypatch.setattr(svc, 'FORBIDDEN_UIP_STATUSES', frozenset({'draft'}))
     _FakeClient.response = _FakeResponse({'status': 'draft'})
     with pytest.raises(UIPServiceError, match='Черновик'):
-        _run(ensure_uip_active(
-            gtin_unit=GTIN_UNIT, marking_date=MARKING_DATE, article=ARTICLE,
-        ))
+        _run(
+            ensure_uip_active(
+                gtin_unit=GTIN_UNIT,
+                marking_date=MARKING_DATE,
+                article=ARTICLE,
+            )
+        )
 
 
 def test_ensure_uses_built_uip():
     _FakeClient.response = _FakeResponse({'status': 'registered'})
-    _run(ensure_uip_active(
-        gtin_unit=f'  {GTIN_UNIT}  ', marking_date=MARKING_DATE,
-        article=f' {ARTICLE} ',
-    ))
+    _run(
+        ensure_uip_active(
+            gtin_unit=f'  {GTIN_UNIT}  ',
+            marking_date=MARKING_DATE,
+            article=f' {ARTICLE} ',
+        )
+    )
     assert UIP in _FakeClient.last_get['url']
 
 

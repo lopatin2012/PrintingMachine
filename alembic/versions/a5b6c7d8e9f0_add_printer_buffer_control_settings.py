@@ -5,6 +5,7 @@ Revises: a4b5c6d7e8f9
 Create Date: 2026-08-17 23:45:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -23,13 +24,19 @@ def upgrade() -> None:
     # Контроль очереди принтера: максимум этикеток «в полёте» и размер пачки.
     op.add_column(
         'printers',
-        sa.Column('buffer_limit', sa.Integer(), nullable=False,
-                  server_default='25', comment='Макс. этикеток в очереди принтера'),
+        sa.Column(
+            'buffer_limit',
+            sa.Integer(),
+            nullable=False,
+            server_default='25',
+            comment='Макс. этикеток в очереди принтера',
+        ),
     )
     op.add_column(
         'printers',
-        sa.Column('batch_size', sa.Integer(), nullable=False,
-                  server_default='5', comment='Отправка пачками по N этикеток'),
+        sa.Column(
+            'batch_size', sa.Integer(), nullable=False, server_default='5', comment='Отправка пачками по N этикеток'
+        ),
     )
 
 

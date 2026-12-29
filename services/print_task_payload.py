@@ -72,7 +72,9 @@ def serialize_task_payload(task: 'PrintTask') -> bytes:
         'max_retries': task.max_retries,
     }
     raw = json.dumps(
-        payload, ensure_ascii=False, separators=(',', ':'),
+        payload,
+        ensure_ascii=False,
+        separators=(',', ':'),
     ).encode('utf-8')
     return zlib.compress(raw, level=6)
 
@@ -90,9 +92,7 @@ def deserialize_task_payload(data) -> 'PrintTask':
         if not isinstance(payload, dict):
             raise ValueError('payload должен быть объектом')
         if payload.get('version') != PAYLOAD_VERSION:
-            raise ValueError(
-                f'неподдерживаемая версия payload: {payload.get("version")}'
-            )
+            raise ValueError(f'неподдерживаемая версия payload: {payload.get("version")}')
 
         layout_data = payload.get('label_layout')
         layout = LabelLayout(**layout_data) if layout_data else None

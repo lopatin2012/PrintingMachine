@@ -15,6 +15,7 @@ PrinterDriver и зарегистрировать его через @register_dr
 типов, списки в интерфейсе, статусы и логика очереди печати подхватят
 его автоматически (см. README, раздел «Типы принтеров»).
 """
+
 import logging
 import re
 import socket
@@ -204,8 +205,7 @@ class ZebraDriver(PrinterDriver):
                 'success': False,
                 'error': f'Контраст должен быть от {self.contrast_min} до {self.contrast_max}',
             }
-        return send_printer_command(
-            ip, port, f'~SD{value}"\r\n'.encode())
+        return send_printer_command(ip, port, f'~SD{value}"\r\n'.encode())
 
     def set_speed(self, ip: str, port: int = 9100, value: int = None) -> dict:
         value = int(value)
@@ -214,8 +214,7 @@ class ZebraDriver(PrinterDriver):
                 'success': False,
                 'error': f'Скорость должна быть от {self.speed_min} до {self.speed_max} дюймов/с',
             }
-        return send_printer_command(
-            ip, port, f'^PR{value},{value}"\r\n'.encode())
+        return send_printer_command(ip, port, f'^PR{value},{value}"\r\n'.encode())
 
     def pause(self, ip: str, port: int = 9100) -> dict:
         return send_printer_command(ip, port, b'~JP\r\n')

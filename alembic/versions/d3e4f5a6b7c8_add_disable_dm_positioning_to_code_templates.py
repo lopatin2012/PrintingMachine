@@ -5,6 +5,7 @@ Revises: c2d3e4f5a6b7
 Create Date: 2026-11-25 12:00:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -26,9 +27,13 @@ def upgrade() -> None:
     # По умолчанию выключен (позиционирование включено).
     op.add_column(
         'code_templates',
-        sa.Column('disable_dm_positioning', sa.Boolean(), nullable=False,
-                  server_default=sa.text('false'),
-                  comment='Выключить позиционирование DataMatrix в редакторе (не показывать координаты и рамки)'),
+        sa.Column(
+            'disable_dm_positioning',
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text('false'),
+            comment='Выключить позиционирование DataMatrix в редакторе (не показывать координаты и рамки)',
+        ),
     )
 
 

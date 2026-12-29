@@ -5,6 +5,7 @@ Revises: a3b4c5d6e7f8
 Create Date: 2026-08-14 14:30:00.000000
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -23,8 +24,13 @@ def upgrade() -> None:
     # Тип принтера: zebra | tsc (по умолчанию zebra).
     op.add_column(
         'printers',
-        sa.Column('printer_type', sa.String(length=20), nullable=False,
-                  server_default='zebra', comment='Тип принтера (zebra/tsc)'),
+        sa.Column(
+            'printer_type',
+            sa.String(length=20),
+            nullable=False,
+            server_default='zebra',
+            comment='Тип принтера (zebra/tsc)',
+        ),
     )
 
 

@@ -21,13 +21,10 @@ ALGORITHM = "HS256"
 # 0 (по умолчанию) — сессия бессрочная: токен без claim'а `exp`.
 # max_age сессионной куки (сек). Для бессрочного токена ставим «надолго»; при
 # этом браузеры всё равно ограничивают срок хранения куки (Chrome/Firefox ~400 дней).
-COOKIE_MAX_AGE = (
-    ACCESS_TOKEN_EXPIRE_MINUTES * 60
-    if ACCESS_TOKEN_EXPIRE_MINUTES > 0
-    else 10 * 365 * 24 * 3600
-)
+COOKIE_MAX_AGE = ACCESS_TOKEN_EXPIRE_MINUTES * 60 if ACCESS_TOKEN_EXPIRE_MINUTES > 0 else 10 * 365 * 24 * 3600
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="user_login", auto_error=False)
+
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     """Создать токен доступа.
@@ -44,10 +41,8 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
 
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
-async def get_current_user_optional(
-        request: Request,
-        db: AsyncSession = Depends(get_db)
-) -> User | None:
+
+async def get_current_user_optional(request: Request, db: AsyncSession = Depends(get_db)) -> User | None:
     """Текущий пользователь из куки или None (для гостевых страниц)."""
     token = request.cookies.get('access_token')
 
@@ -79,9 +74,7 @@ async def get_current_user_optional(
     return result
 
 
-async def get_current_user(
-        current_user: User | None = Depends(get_current_user_optional)
-) -> User:
+async def get_current_user(current_user: User | None = Depends(get_current_user_optional)) -> User:
     """Текущий пользователь; без валидной сессии — редирект на вход (302).
 
     Защищённые страницы и методы не должны падать с 500 при отсутствии или
@@ -90,26 +83,16 @@ async def get_current_user(
     :func:`get_current_user_optional`.
     """
     if not current_user:
-        raise HTTPException(
-            status_code=status.HTTP_302_FOUND,
-            headers={'Location': 'user_login'}
-        )
+        raise HTTPException(status_code=status.HTTP_302_FOUND, headers={'Location': 'user_login'})
     return current_user
 
-async def get_current_admin(
-        current_user: User = Depends(get_current_user)
-):
+
+async def get_current_admin(current_user: User = Depends(get_current_user)):
     """Проверка прав админа"""
     if not current_user:
-        raise HTTPException(
-            status_code=status.HTTP_302_FOUND,
-            headers={'Location': 'user_login'}
-        )
+        raise HTTPException(status_code=status.HTTP_302_FOUND, headers={'Location': 'user_login'})
 
     if not current_user.role or not current_user.role.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail='Требуются права админа'
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Требуются права админа')
 
     return current_user

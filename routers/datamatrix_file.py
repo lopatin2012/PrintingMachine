@@ -51,13 +51,11 @@ print_job_crud = PrintJobCRUD()
 
 # ── Доступ к принтерам (как на странице печати этикеток) ────────────────────
 
+
 async def _accessible_printers(db: AsyncSession, user: User) -> List[Printer]:
     """Принтеры, доступные пользователю через привязки к цехам/линиям."""
     access = await db.execute(
-        select(WorkshopUser).where(
-            WorkshopUser.user_id == user.id,
-            WorkshopUser.is_active.is_(True)
-        )
+        select(WorkshopUser).where(WorkshopUser.user_id == user.id, WorkshopUser.is_active.is_(True))
     )
     bindings = access.scalars().all()
     if not bindings:
@@ -66,16 +64,10 @@ async def _accessible_printers(db: AsyncSession, user: User) -> List[Printer]:
     workshop_ids = [binding.workshop_id for binding in bindings]
     line_ids = [binding.line_id for binding in bindings if binding.line_id]
 
-    workshops = (await db.execute(
-        select(Workshop).where(Workshop.id.in_(workshop_ids))
-    )).scalars().all()
+    workshops = (await db.execute(select(Workshop).where(Workshop.id.in_(workshop_ids)))).scalars().all()
     has_all_workshops = any(w.name == 'Все цеха' for w in workshops)
 
-    query = (
-        select(Printer)
-        .options(selectinload(Printer.line))
-        .join(Line, Printer.line_id == Line.id)
-    )
+    query = select(Printer).options(selectinload(Printer.line)).join(Line, Printer.line_id == Line.id)
     if not has_all_workshops:
         if line_ids:
             query = query.where(Line.id.in_(line_ids))
@@ -108,6 +100,7 @@ def _printer_payload(printer: Printer) -> dict:
 
 
 # ── Модели запросов ─────────────────────────────────────────────────────────
+
 
 class LabelSettings(BaseModel):
     """Параметры этикетки; размеры в мм, модуль — в точках принтера."""
@@ -153,11 +146,10 @@ def _error(message: str, status_code: int = 400) -> JSONResponse:
 
 # ── Страница ────────────────────────────────────────────────────────────────
 
+
 @router.get('/datamatrix-print', response_class=HTMLResponse)
 async def datamatrix_print_page(
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Страница печати DataMatrix из файла."""
     printers = await _accessible_printers(db, current_user)
@@ -168,31 +160,31 @@ async def datamatrix_print_page(
             'user': current_user,
             'has_access': bool(printers),
             'printers': [_printer_payload(printer) for printer in printers],
-        }
+        },
     )
 
 
 # ── Разбор файла ────────────────────────────────────────────────────────────
 
+
 @router.post('/api/datamatrix/parse')
-async def parse_datamatrix_file(
-        file: UploadFile = File(...),
-        current_user: User = Depends(get_current_user)
-):
+async def parse_datamatrix_file(file: UploadFile = File(...), current_user: User = Depends(get_current_user)):
     """Разобрать загруженный файл и вернуть коды для превью/печати."""
     raw = await file.read()
 
     try:
         parsed = parse_codes_file(raw, file.filename or '')
     except CodesFileError as e:
-        logger.warning('Печать из файла (%s): файл не разобран: %s',
-                       current_user.login, e)
+        logger.warning('Печать из файла (%s): файл не разобран: %s', current_user.login, e)
         return _error(str(e))
 
     logger.info(
         'Печать из файла (%s): %s — %d кодов (пустых строк %d, пропущено %d)',
-        current_user.login, parsed.filename or 'без имени', len(parsed.codes),
-        parsed.skipped_empty, len(parsed.invalid),
+        current_user.login,
+        parsed.filename or 'без имени',
+        len(parsed.codes),
+        parsed.skipped_empty,
+        len(parsed.invalid),
     )
     return {
         'success': True,
@@ -210,17 +202,14 @@ async def parse_datamatrix_file(
 
 # ── Превью ──────────────────────────────────────────────────────────────────
 
+
 @router.post('/api/datamatrix/preview')
 async def preview_datamatrix_label(
-        payload: PreviewRequest,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    payload: PreviewRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Отрисовать превью этикетки локально (тот же расчёт, что при печати)."""
     if len(payload.code.encode('utf-8')) > MAX_CODE_BYTES:
-        return _error(
-            f'Код слишком длинный для DataMatrix (максимум {MAX_CODE_BYTES} байт).'
-        )
+        return _error(f'Код слишком длинный для DataMatrix (максимум {MAX_CODE_BYTES} байт).')
 
     printer = await _require_printer(db, current_user, payload.printer_id)
     try:
@@ -239,12 +228,13 @@ async def preview_datamatrix_label(
 
 # ── Запуск печати ───────────────────────────────────────────────────────────
 
+
 @router.post('/api/datamatrix/print')
 async def print_datamatrix_file(
-        payload: FilePrintRequest,
-        request: Request,
-        db: AsyncSession = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    payload: FilePrintRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Поставить в очередь печать переданных кодов (тест или остаток файла)."""
     codes = [code for code in payload.codes if code]
@@ -252,10 +242,7 @@ async def print_datamatrix_file(
         return _error('Нет кодов для печати.')
     for index, code in enumerate(codes):
         if len(code.encode('utf-8')) > MAX_CODE_BYTES:
-            return _error(
-                f'Код №{index + 1} слишком длинный для DataMatrix '
-                f'(максимум {MAX_CODE_BYTES} байт).'
-            )
+            return _error(f'Код №{index + 1} слишком длинный для DataMatrix (максимум {MAX_CODE_BYTES} байт).')
 
     printer = await _require_printer(db, current_user, payload.printer_id)
     try:
@@ -329,9 +316,12 @@ async def print_datamatrix_file(
 
     await printer_queue.enqueue(print_task)
     logger.info(
-        'Печать из файла запущена: пользователь=%s, принтер=%s, файл=%s, '
-        'кодов=%d, тест=%s',
-        current_user.login, printer.name, file_name, len(codes), payload.test,
+        'Печать из файла запущена: пользователь=%s, принтер=%s, файл=%s, кодов=%d, тест=%s',
+        current_user.login,
+        printer.name,
+        file_name,
+        len(codes),
+        payload.test,
     )
 
     return {
