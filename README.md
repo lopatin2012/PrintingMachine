@@ -546,12 +546,14 @@ ruff check .
   + восстановление прерванного задания; если PostgreSQL недоступен — тест
   пропускается (skip), в CI работает против сервиса Postgres.
 * CI (`.github/workflows/ci.yml`, GitHub Actions): ruff, pytest против
-  PostgreSQL 16, затем проверка миграций на чистой БД — `python migrate.py`
-  должен дать `alembic current` = `(head)`, плюс `alembic downgrade -1` и
-  `alembic upgrade head` для последней ревизии.
-* `migrate.py` на пустой БД создаёт схему через `init_db()` и ставит `stamp head`;
-  «сырой» `alembic upgrade head` с полностью пустой БД не проходит из-за
-  исторических ревизий, это ожидаемо.
+  PostgreSQL 16, затем проверка миграций на чистой БД:
+  `alembic upgrade head` с пустой БД (вся историческая цепочка),
+  `migrate.py` на сброшенной пустой БД (создаёт схему через `init_db()` и ставит
+  `stamp head`), плюс `alembic downgrade -1` и `alembic upgrade head` для
+  последней ревизии.
+* `alembic downgrade base` через старые ревизии не поддерживается (в исторических
+  миграциях есть `drop_constraint(None, ...)`); для отката используйте дамп/новую
+  БД.
 
 ---
 
