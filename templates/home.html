@@ -61,6 +61,7 @@
         </section>
 
         {% if user.role and user.role.is_admin %}
+        <div class="admin-sections-grid">
         <section class="dashboard-section" aria-labelledby="dashboard-refs-title">
             <div class="section-heading">
                 <h2 id="dashboard-refs-title">Справочники</h2>
@@ -123,6 +124,7 @@
                 </a>
             </div>
         </section>
+        </div>
         {% elif user.role and user.role.is_editor %}
         <section class="dashboard-section" aria-labelledby="dashboard-editor-title">
             <div class="section-heading">
