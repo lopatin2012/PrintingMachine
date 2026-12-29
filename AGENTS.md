@@ -12,7 +12,7 @@ uvicorn main:app --reload
 # Swagger UI at http://localhost:8000/api/docs
 # Windows-сервер: `run.bat` в корне — сам обновляет зависимости (pip install -r requirements.txt), UTF-8 в логах, не закрывает окно при падении. Хост/порт берёт из `.env` (`SERVICE_HOST`/`SERVICE_PORT` — как в main.py, по умолчанию 0.0.0.0:8111)
 
-# Run tests (pure unit tests — no DB, .env, or printer needed; ~238 tests, ~4 s)
+# Run tests (pure unit tests — no DB, .env, or printer needed; ~246 tests, ~4 s)
 python -m pytest
 # Один файл/папка:
 python -m pytest tests/services/test_datamatrix_renderer.py -v
@@ -57,10 +57,10 @@ Single-package FastAPI app — no monorepo, no separate packages.
 
 ## Tests
 
-- Tests live under `tests/`, mirroring the source packages: `tests/services/` (12 files), `tests/helpers/`, `tests/routers/`, `tests/schemas/`, `tests/auth/`, plus `tests/test_error_handlers.py`. There is **no** `tests/__init__.py` (application packages are namespace packages), and pytest has no config beyond `requirements.txt` + the root `conftest.py`.
+- Tests live under `tests/`, mirroring the source packages: `tests/services/` (15 files), `tests/helpers/`, `tests/routers/`, `tests/schemas/`, `tests/auth/`, plus `tests/test_error_handlers.py`. There is **no** `tests/__init__.py` (application packages are namespace packages), and pytest has no config beyond `requirements.txt` + the root `conftest.py`.
 - The root `conftest.py` only puts the repo root on `sys.path`, so `from services... import ...` / `from main import app` work regardless of how pytest is launched.
 - Pure unit tests — they import app modules and need no DB, `.env`, or printer (app import is side-effect free; lifespan only runs when a server/TestClient context starts). External I/O is faked (`httpx.AsyncClient` is monkeypatched), so no network / Labelary / zplr calls.
-- 28 files: `tests/test_error_handlers.py`, `tests/services/` (12: codes, datamatrix, layout/positioning, print queue incl. zebra stream, uip service, zpl PIL renderer), `tests/helpers/` (build_product_zpl, placeholders, printer_availability), `tests/routers/` (datamatrix_file, codes cache/limits, public_template_selection, templates_editor_zpl_io), `tests/schemas/test_code_template_label_type.py`, `tests/auth/` (required, token_expiry). Some router tests read Jinja templates/static JS directly from disk (e.g. `test_templates_editor_zpl_io.py`).
+- 27 files: `tests/test_error_handlers.py`, `tests/services/` (15: codes, datamatrix, layout/positioning, print queue incl. zebra stream / recovery / no-duplicates, task payload, uip service, zpl PIL renderer), `tests/helpers/` (build_product_zpl, placeholders, printer_availability), `tests/routers/` (datamatrix_file, codes cache/limits, public_template_selection, templates_editor_zpl_io), `tests/schemas/test_code_template_label_type.py`, `tests/auth/` (required, token_expiry). Some router tests read Jinja templates/static JS directly from disk (e.g. `test_templates_editor_zpl_io.py`).
 - Convention: new functionality must be covered by tests; bug fixes add a regression test. When behavior changes significantly, update the existing tests.
 
 ## Fixtures
