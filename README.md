@@ -29,9 +29,12 @@
 **Печать**
 
 * задание на печать: партия, дата маркировки, диапазон номеров коробок; срок годности вычисляется автоматически;
-* печать DataMatrix-кодов из внешнего сервиса: флаг шаблона «Печатать DataMatrix-коды из внешнего сервиса» — перед печатью запрашивается список кодов (POST на `DATAMATRIX_SERVICE_URL`), коды подставляются в плейсхолдер `{datamatrix}`; если кодов нет или их меньше, чем коробок, — печать отменяется с сообщением об ошибке;
-* асинхронная очередь печати: повторные попытки с экспоненциальной задержкой, ожидание снятия паузы принтера, остановка задания, докачка с места остановки;
-* журнал и история заданий, счётчик напечатанных этикеток;
+* DataMatrix растеризуется в `^GF` (печать не отдаёт `^BX` на кодирование принтеру); коды из внешнего сервиса запрашиваются по UUID продукта (`CODES_SERVICE_URL`, GET) и подставляются в `{datamatrix}` по одному на коробку; если кодов нет/меньше, чем коробок, — печать отменяется. Шаблоны с `{UIP}` собирают GS1-код и проверяют УИП в сервисе маркировки;
+* `.txt`/`.pdf` с кодами и печать используют одну выдачу кодов (токен `X-Codes-Token`), так как сервис выдаёт новые коды на каждый запрос;
+* печать DataMatrix из файла (`/datamatrix-print`): загрузка TXT/CSV, размер/модуль/смещения, локальный предпросмотр, тестовые этикетки и печать остатка;
+* асинхронная очередь печати: воркер на принтер, повторные попытки, ожидание паузы, отмена, **восстановление прерванных заданий после рестарта** (`print_jobs.task_payload`);
+* защита от дублей: прогресс резервируется в БД до отправки пачки (at-most-once); при обрыве/рестарте остаток пачки пропускается, а не печатается повторно;
+* журнал и история заданий, счётчик прогресса;
 * статусы задания: `pending → processing → completed | failed | cancelled`.
 
 **Пользователи и безопасность**
@@ -50,8 +53,10 @@
 | База данных | PostgreSQL + asyncpg, Alembic |
 | Аутентификация | JWT (python-jose), passlib + Argon2 |
 | Печать | ZPL, TCP Socket (порт 9100), asyncio-очередь, драйверы типов принтеров |
-| Превью | Labelary API, бинарник zebrash, zebrafy, Pillow |
+| Превью | Labelary API → локальный zplr (Node, опционально) → Pillow |
+| DataMatrix | собственный ECC200-рендерер, `pystrich` (GS1/FNC1), `pylibdmtx` |
 | Интерфейс | Jinja2, HTML/CSS/JS |
+| Тесты/CI | pytest, ruff, GitHub Actions + PostgreSQL 16 |
 
 ---
 
@@ -59,8 +64,8 @@
 
 ```text
 PrintingMachine/
-├── main.py                  # Точка входа: FastAPI, lifespan (очередь, init_db), CORS
-├── config.py                # Настройки рендера превью (zebrash)
+├── main.py                  # Точка входа: FastAPI, lifespan (миграции, очередь, init_db), CORS
+├── config.py                # Единая конфигурация: .env + типизированная валидация env
 ├── models.py                # ORM-модели
 ├── schemas.py               # Pydantic-схемы
 ├── database.py              # Подключение к БД + init_db (роли, админ)
@@ -68,29 +73,38 @@ PrintingMachine/
 ├── auth_utils.py            # Argon2-хеширование паролей
 ├── helper.py                # BASE_DIR, набор кириллических символов
 ├── templates_config.py      # Jinja2Templates + фильтры дат
-├── init_db.py               # Скрипт ручной инициализации БД
+├── init_db.py / migrate.py  # Ручная инициализация / «умная» накатка миграций
 ├── alembic.ini / alembic/   # Миграции БД
 ├── routers/                 # HTTP-маршруты
-│   ├── auth.py              # Вход, регистрация, выход
-│   ├── workshop.py          # Цеха
-│   ├── line.py              # Линии
-│   ├── printer.py           # Принтеры
-│   ├── product.py           # Продукты (пагинация, фильтры)
+│   ├── auth.py / workshop.py / line.py / printer.py / product.py
 │   ├── template.py          # ZPL-шаблоны + предпросмотр
-│   ├── print_job.py         # Задания на печать, очередь, история
-│   ├── user.py / role.py / workshop_user.py  # Пользователи, роли, привязки
+│   ├── print_job.py         # Печать, коды, УИП, очередь, история, публичные ZPL API
+│   ├── datamatrix_file.py   # Печать DataMatrix из файла (parse/preview/print)
+│   └── user.py / role.py / workshop_user.py
 ├── crud/                    # CRUD-слои (base + по сущностям)
 ├── services/
-│   ├── print_queue.py       # Асинхронная очередь печати (воркеры, повторы, отмена)
-│   └── zpl_renderer.py      # Рендер ZPL → PNG (zebrash / zebrafy)
+│   ├── print_queue.py       # Очередь печати (воркеры, пачки, резерв прогресса, recovery)
+│   ├── print_task_payload.py# Сериализация PrintTask в print_jobs.task_payload
+│   ├── preview_renderer.py  # Цепочка превью Labelary → zplr → PIL
+│   ├── zpl_pil_renderer.py  # Локальный PIL-рендер ZPL (офлайн-фолбэк)
+│   ├── datamatrix_renderer.py # ECC200-рендерер и замена ^BX на ^GF
+│   ├── datamatrix_file.py   # Разбор файла кодов, раскладка, сборка ^GFA
+│   ├── datamatrix_service.py # Клиент внешнего сервиса кодов
+│   ├── uip_service.py       # Проверка УИП в сервисе маркировки
+│   ├── codes_pdf.py / codes_text.py # Экспорт кодов в PDF/TXT
+│   └── zpl_renderer.py      # Устаревший рендер (zebrash/zebrafy) для legacy-маршрута
 ├── helpers/
 │   ├── printer_drivers.py   # Реестр драйверов типов принтеров (Zebra/TSC/ZPL)
-│   ├── printers.py          # Подстановка плейсхолдеров, статусы, отправка по TCP
+│   ├── printers.py          # Плейсхолдеры, статусы, TCP-отправка
 │   ├── responses.py         # AJAX / redirect ответы
 │   └── pagination.py        # Константы пагинации
 ├── templates/               # Jinja2-шаблоны страниц
-├── static/                  # CSS/JS, документация по ZPL/TSC
-└── requirements.txt
+├── static/                  # CSS/JS, документация по ZPL/TSC (static/documents)
+├── docs/                    # Подробные заметки по подсистемам (preview, datamatrix, queue, config)
+├── tests/                   # Unit-тесты + tests/integration smoke-тест
+├── .github/workflows/ci.yml # CI: ruff, pytest, миграции на чистой БД
+├── requirements.txt / requirements-dev.txt
+└── package.json             # Опциональные Node-пакеты для zplr-превью
 ```
 
 ---
@@ -123,7 +137,9 @@ User ── PrintJob
 | `first_box` / `last_box` | Диапазон номеров коробок |
 | `boxes_count` | Количество коробок (`last_box - first_box + 1`) |
 | `status` | `pending` / `processing` / `completed` / `failed` / `cancelled` |
-| `printed_count` | Количество отправленных этикеток |
+| `printed_count` | Прогресс (резервируется вперёд до отправки пачки; для восстановления/at-most-once) |
+| `task_payload` | Сжатый JSON с параметрами `PrintTask` для восстановления после рестарта; очищается при завершении |
+| `source_file` | Имя файла для печати DataMatrix из файла (иначе `NULL`) |
 | `error_message` | Сообщение об ошибке (при `failed`) |
 | `completed_at` | Дата завершения |
 
@@ -135,14 +151,15 @@ User ── PrintJob
 
 1. Пользователь открывает страницу **«Печать этикеток»** (`/printing`) — видны продукты, для которых есть активные шаблоны на доступных пользователю принтерах.
 2. Выбирает продукт, шаблон и принтер; указывает партию, дату маркировки и диапазон коробок.
-3. Сервер создаёт `PrintJob` (статус `pending`) и помещает `PrintTask` в очередь печати.
+3. Сервер создаёт `PrintJob` (статус `pending`), сохраняет параметры `PrintTask` в `task_payload` и помещает задание в очередь печати.
 4. Воркер очереди:
    * переводит задание в `processing`;
    * проверяет статус принтера (`~HS`); при паузе — ждёт снятия (до 4 часов), при недоступности — повторяет с экспоненциальной задержкой;
-   * для каждой коробки подставляет плейсхолдеры в ZPL-шаблон, заменяет кириллицу на HEX-представление и отправляет код на принтер по TCP (частями, с `TCP_NODELAY`);
-   * после каждой этикетки фиксирует `printed_count` — при сбое печать продолжится с места остановки;
-   * по завершении — статус `completed` и `completed_at`.
-5. Остановка задания: на принтер отправляется `~JA` (сброс его очереди), задание получает статус `cancelled`.
+   * перед отправкой пачки резервирует прогресс в БД с запасом на `batch_size` (один коммит на пачку); при обрыве/рестарте остаток пачки пропускается, а не повторяется — дублей нет;
+   * для каждой коробки подставляет плейсхолдеры в ZPL-шаблон, заменяет кириллицу на HEX-представление, растеризует DataMatrix (`^BX` → `^GF`) и отправляет на принтер по TCP (пачками через постоянное/новое соединение по типу драйвера);
+   * по завершении — статус `completed`, `completed_at`, `task_payload` очищается.
+5. При старте сервиса `PrinterQueue.recover_pending()` поднимает из БД задания `pending`/`processing` с `task_payload` и продолжает печать с сохранённого прогресса (без дублей; остаток прерванной пачки пропускается).
+6. Остановка задания: на принтер отправляется команда очистки очереди (`~JA` для Zebra), задание получает статус `cancelled`.
 
 ---
 
@@ -231,9 +248,10 @@ DataMatrix на групповой упаковке. Пишется прямо �
 ## Предпросмотр этикетки
 
 Рендер выполняется цепочкой (`services/preview_renderer.py`), в ответе —
-заголовок `X-Render-Engine` (`labelary` / `zplr` / `pil`):
+заголовок `X-Render-Engine` (`labelary` / `zplr` / `pil`). Подробно —
+[`docs/preview.md`](docs/preview.md).
 
-* `POST /templates/preview/render` — основной предпросмотр (подстановка значений, даты в формате `YYMMDD`). Сначала **Labelary** (внешний HTTP, тот же вид, что и раньше), при его недоступности — локальный **zplr** (через Node-бридж `zplr_preview_server.mjs`, геометрия/графика как у Labelary, кириллица шрифтом `RobotoCondensed-Bold.ttf`), и в последнюю очередь — **Pillow** (`services/zpl_pil_renderer.py`);
+* `POST /templates/preview/render` — основной предпросмотр (подстановка значений, даты в формате `YYMMDD`). Сначала **Labelary** (внешний HTTP, эталонный вид), при недоступности — локальный **zplr** (Node-бридж `zplr_preview_server.mjs`, геометрия/штрихкоды как у Labelary, кириллица шрифтом `RobotoCondensed-Bold.ttf`), в последнюю очередь — **Pillow** (`services/zpl_pil_renderer.py`);
 * `POST /templates/preview` — быстрый предпросмотр сырого кода той же цепочкой;
 * `POST /templates/preview/render_local` — **устаревший** маршрут через `render_zpl_preview()` (zebrash → zebrafy → PIL).
 
@@ -243,42 +261,45 @@ DataMatrix на групповой упаковке. Пишется прямо �
 > путь zebrash — мёртвый код.
 
 Готовые превью кешируются в памяти (`lru_cache`, `PREVIEW_CACHE_SIZE`, по
-умолчанию 32 записи): повторный рендер того же ZPL (шаблон + дата + коробка)
-отдаётся мгновенно. `LABELARY_TIMEOUT` (по умолчанию 10 с) ограничивает
-ожидание внешнего Labelary — при таймауте цепочка уходит на локальный рендер.
-В конструкторе шаблонов запросы превью дебаунсятся (250 мс), а предыдущий
-запрос отменяется через `AbortController` — при быстром переключении полей
-не рендерится всё подряд.
+умолчанию 32 записи). `LABELARY_TIMEOUT` (по умолчанию 10 с) ограничивает
+ожидание Labelary. В конструкторе шаблонов запросы превью дебаунсятся (250 мс)
+и отменяются через `AbortController`.
+
+Перед рендером (и перед печатью) DataMatrix-поля `^BX` заменяются растром
+`^GF` собственным рендерером — см. [`docs/datamatrix.md`](docs/datamatrix.md).
 
 ---
 
-## DataMatrix из внешнего сервиса
+## DataMatrix: коды из внешнего сервиса, УИП и печать из файла
 
-Если у шаблона включён флаг **«Печатать DataMatrix-коды из внешнего сервиса»**
-(`is_print_gtin_unit`), то при запуске печати запрашивается список кодов
-DataMatrix у внешнего сервиса (`services/datamatrix_service.py`). Коды
-подставляются в ZPL-шаблон в плейсхолдер `{datamatrix}` — по одному коду на
-коробку. Если кодов нет или их меньше, чем коробок в задании, печать
-**отменяется** и пользователю показывается сообщение об ошибке.
+Подробная документация по растеризации, GS1/FNC1, УИП, позиционированию и
+публичным API — [`docs/datamatrix.md`](docs/datamatrix.md).
 
-**Запрос** — `POST` на `DATAMATRIX_SERVICE_URL` (JSON, при необходимости —
-`Authorization: Bearer <DATAMATRIX_SERVICE_TOKEN>`):
+**Коды из внешнего сервиса (живой путь).** Если у шаблона включён флаг
+**«Печатать DataMatrix-коды из внешнего сервиса»** (`is_print_gtin_unit`),
+при запуске печати коды запрашиваются по UUID продукта
+(`Product.external_uuid`) через `GET {CODES_SERVICE_URL}/codes/api/get_codes_for_printer_by_product_uuid/`
+с параметрами `uuid_product` и `amount_codes`
+(`services/datamatrix_service.py:fetch_datamatrix_codes_by_uuid`). Один код
+подставляется в `{datamatrix}` на коробку. Если UUID не задан, кодов нет или
+их меньше, чем коробок, — печать **отменяется** с сообщением об ошибке.
+Переменные: `CODES_SERVICE_URL` (по умолчанию `http://127.0.0.1:8000`),
+`CODES_SERVICE_TOKEN` (fallback на `DATAMATRIX_SERVICE_TOKEN`),
+`CODES_SERVICE_TIMEOUT`.
 
-```json
-{
-  "product_article": "000000123456",
-  "gtin_unit": "04601234567890",
-  "batch_number": "1564",
-  "marking_date": "2026-08-18",
-  "first_box": 1,
-  "last_box": 50,
-  "count": 50
-}
-```
+**Важно:** сервис выдаёт **новые коды на каждый запрос**. Поэтому `.txt`/`.pdf`
+и печать не запрашивают их дважды: `GET /api/printing/codes/txt` сохраняет
+выданные коды в памяти процесса и возвращает `X-Codes-Token`; страница печати
+передаёт его как `codes_token`, а `POST /printing/start` забирает коды по
+токену (однократно, TTL 30 мин). Коды также сохраняются в `task_payload` для
+восстановления после рестарта.
 
-**Ответ** — JSON-объект `{"codes": ["...", ...]}` (либо просто JSON-список
-строк). Протокол можно адаптировать под конкретный сервис в
-`services/datamatrix_service.py` (функция `fetch_datamatrix_codes`).
+**Устаревшее:** `fetch_datamatrix_codes()` (`POST` на `DATAMATRIX_SERVICE_URL`)
+остался в коде, но живой путь печати его не вызывает; соответствующие
+`DATAMATRIX_SERVICE_*` нужны только для него.
+
+**Проверка УИП** для шаблонов с `{UIP}` и **печать DataMatrix из файла**
+(`/datamatrix-print`) описаны в [`docs/datamatrix.md`](docs/datamatrix.md).
 
 ---
 
@@ -339,14 +360,14 @@ UIP_SERVICE_URL=http://172.16.16.27
 
 ## Очередь печати
 
-Реализация — `services/print_queue.py`.
+Реализация — `services/print_queue.py`, подробно —
+[`docs/print-queue.md`](docs/print-queue.md).
 
-* воркер очереди создаётся автоматически под каждый принтер при постановке задания (env-переменная `PRINTER_WORKERS` больше не нужна); задания на разные принтеры печатаются параллельно, на один — строго последовательно, всё без перезапуска сервиса;
-* задания на один и тот же принтер всегда выполняются строго последовательно (своя очередь и воркер на принтер) — этикетки разных заданий не перемешиваются;
-* повторы: до `max_retries` попыток (у задания печати — 3), задержка `2^attempt` секунд;
-* при паузе принтера — ожидание снятия до 4 часов (проверка каждые 2 секунды);
-* отмена: `~JA` + статус `cancelled`, остановка после текущей этикетки;
-* прогресс `printed_count` сохраняется в БД после каждой этикетки — докачка после сбоя начинается с сохранённого счётчика.
+* воркер очереди создаётся автоматически под каждый принтер при постановке задания (`PRINTER_WORKERS` больше не нужна); задания на разные принтеры печатаются параллельно, на один — строго последовательно;
+* повторы: до `max_retries` попыток (у задания печати — 3), экспоненциальная задержка; при паузе принтера — ожидание снятия до 4 часов;
+* отмена: команда очистки очереди принтера (`~JA` для Zebra) + статус `cancelled`;
+* **прогресс резервируется до отправки пачки**: `printed_count` одним коммитом ставится на `min(i + batch_size, boxes_count)`; при обрыве/рестарте остаток пачки пропускается и не дублируется (at-most-once). Подробности и ограничения — в `docs/print-queue.md`;
+* **восстановление после рестарта**: параметры `PrintTask` хранятся в `print_jobs.task_payload` (zlib-JSON, `services/print_task_payload.py`); при старте `PrinterQueue.recover_pending()` поднимает `pending`/`processing` задания, прогресс берётся из `printed_count`, payload очищается при завершении/ошибке/отмене. Задания без/с повреждённым payload помечаются `failed`.
 
 ---
 
@@ -369,8 +390,8 @@ UIP_SERVICE_URL=http://172.16.16.27
 
 | Ключ (`printer_type`) | Драйвер | Поведение |
 |---|---|---|
-| `zebra` | `ZebraDriver` | Пачечная отправка (как TSC), гейт очереди по `~HS eee` |
-| `tsc` | `TscDriver` | Пачечная отправка, гейт по пробегу, статус `<ESC>!S` |
+| `zebra` | `ZebraDriver` | Пачки по `batch_size`, одно постоянное TCP-соединение на задание, гейт очереди по `~HS eee` |
+| `tsc` | `TscDriver` | Пачки, отдельное соединение на пачку, гейт по пробегу `~!@`, статус `<ESC>!S` |
 | `zpl` | `GenericZplDriver` | Как Zebra, для ZPL-совместимых принтеров (Honeywell, Datamax, Argox) |
 
 Пример: `batch_size=5`, всего 50 этикеток — отправляем пачками по 5, следующая
@@ -395,7 +416,9 @@ UIP_SERVICE_URL=http://172.16.16.27
 
 **Страницы:** `/` (главная), `/printing` (печать этикеток), `/printing/history` (история), `/workshops`, `/lines`, `/printers`, `/products`, `/templates`, `/users`, `/roles`, `/workshop-users`.
 
-**API печати:** `POST /printing/start`, `POST /api/printing/jobs/{job_id}/stop`, `GET /api/printing/jobs/user`, `GET /api/printing/jobs/active`, `GET /api/printing/template/{product_id}`, `GET /api/printing/printers`, `GET /api/printing/templates`.
+**API печати:** `POST /printing/start`, `POST /api/printing/jobs/{job_id}/stop`, `GET /api/printing/jobs/user`, `GET /api/printing/jobs/active`, `GET /api/printing/template/{product_id}`, `GET /api/printing/printers`, `GET /api/printing/templates`, `GET /api/printing/uip-status`, `GET /api/printing/codes/txt`, `GET /api/printing/codes/pdf`, `POST /api/datamatrix/parse|preview|print`.
+
+**Публичные (без авторизации):** `GET /api/printing/zpl?gtin=...`, `GET /api/printing/zpl-unit?gtin_unit=...`, `GET /api/printing/templates-for-gtin?gtin=...&label_type=group|unit`.
 
 **API управления принтерами:** `POST /api/printers/{id}/status`, `POST /api/printers/{id}/clear-queue`, `POST /api/printers/{id}/restart`, `POST /api/printers/{id}/pause`, `POST /api/printers/{id}/resume`, `POST /api/printers/{id}/contrast` (JSON `{"value": N}`), `POST /api/printers/{id}/speed` (JSON `{"value": N}`).
 
@@ -420,6 +443,12 @@ pip install -r requirements.txt
 
 ### Настройка окружения (`.env`)
 
+Все переменные читаются в `config.py` (единая загрузка `.env` + проверка типов;
+ошибка в значении — `ConfigError` при старте). Полный справочник со всеми
+переменными и значениями по умолчанию — [`docs/configuration.md`](docs/configuration.md).
+
+Минимальный пример:
+
 ```env
 # База данных (PostgreSQL)
 DB_USER=postgres
@@ -439,32 +468,35 @@ DEBUG=True
 SERVICE_HOST=0.0.0.0
 SERVICE_PORT=8000
 SECRET_KEY=change-me
-# Время жизни сессии в минутах. 0 (по умолчанию) — сессия бессрочная (токен без exp);
-# задайте, например, 480 — сессия 8 часов.
+# Время жизни сессии в минутах; 0 (по умолчанию) — бессрочная сессия (токен без exp)
 # ACCESS_TOKEN_EXPIRE_MINUTES=0
 # ALLOWED_ORIGINS=https://print.example.com,https://admin.example.com
 
-# Очередь печати: воркер на каждый принтер создаётся автоматически, настраивать нечего
+# Сервис кодов DataMatrix по UUID продукта (шаблоны с is_print_gtin_unit)
+# CODES_SERVICE_URL=http://127.0.0.1:8000
+# CODES_SERVICE_TOKEN=secret-token
+# CODES_SERVICE_TIMEOUT=10
 
-# Внешний сервис кодов DataMatrix (для шаблонов с флагом «Печатать DataMatrix-коды из внешнего сервиса»)
-# DATAMATRIX_SERVICE_URL=https://dm-service.example.com/api/codes
-# DATAMATRIX_SERVICE_TOKEN=secret-token
-# DATAMATRIX_SERVICE_TIMEOUT=10
-
-# Сервис проверки УИП (шаблоны с плейсхолдером {UIP})
+# Сервис проверки УИП (шаблоны с {UIP})
 UIP_SERVICE_URL=http://172.16.16.27
 # UIP_SERVICE_TOKEN=secret-token
 # UIP_SERVICE_TIMEOUT=10
-
-# Предпросмотр и кеши
-# ZEBRASH_BINARY=/path/to/zebrash-render
-# OFFLINE_MODE=True
-# Таймаут внешнего Labelary, секунды (по умолчанию 10)
-# LABELARY_TIMEOUT=10
-# Размер кеша готовых превью в памяти (по умолчанию 32)
-# PREVIEW_CACHE_SIZE=32
-# Время кеширования статуса УИП для бейджа в интерфейсе, секунды (по умолчанию 30)
+# UIP_BLOCK_DRAFT=0
 # UIP_STATE_CACHE_TTL=30
+
+# Предпросмотр и рендер
+# LABELARY_TIMEOUT=10
+# PREVIEW_CACHE_SIZE=32
+# ZPLR_TEXT_SCALE=0.66
+# ZPLR_FONT=static/fonts/RobotoCondensed-Bold.ttf
+
+# Очередь/принтеры
+# TSC_SEND_TIMEOUT=15.0
+# TSC_MILEAGE_TIMEOUT=2.0
+# TSC_MILEAGE_POLL=0.5
+# TSC_CLEAR_SETTLE=1.0
+# ZEBRA_DPI=203 / TSC_DPI=203 / PRINTER_DPI=203
+# TSC_MILEAGE_PER_LABEL= (дюймы на этикетку, опционально)
 ```
 
 > **Важно:** перед боевым использованием смените пароль администратора по умолчанию и `SECRET_KEY`.
@@ -500,9 +532,32 @@ requirements.txt` — чтобы не падать на отсутствующи
 
 ---
 
+## Тестирование и CI
+
+```bash
+pip install -r requirements-dev.txt   # requirements.txt + ruff
+python -m pytest -q                   # unit-тесты; интеграционный smoke требует PostgreSQL
+python -m pytest tests/services/test_datamatrix_renderer.py -v
+ruff check .
+```
+
+* `tests/integration/test_print_cycle_smoke.py` создаёт временную БД, поднимает
+  фейковый TCP-принтер Zebra и прогоняет полный цикл печати DataMatrix-шаблона
+  + восстановление прерванного задания; если PostgreSQL недоступен — тест
+  пропускается (skip), в CI работает против сервиса Postgres.
+* CI (`.github/workflows/ci.yml`, GitHub Actions): ruff, pytest против
+  PostgreSQL 16, затем проверка миграций на чистой БД — `python migrate.py`
+  должен дать `alembic current` = `(head)`, плюс `alembic downgrade -1` и
+  `alembic upgrade head` для последней ревизии.
+* `migrate.py` на пустой БД создаёт схему через `init_db()` и ставит `stamp head`;
+  «сырой» `alembic upgrade head` с полностью пустой БД не проходит из-за
+  исторических ревизий, это ожидаемо.
+
+---
+
 ## Безопасность
 
-* JWT (HS256), токен в cookie `access_token`, срок действия — 25 часов по умолчанию (`ACCESS_TOKEN_EXPIRE_MINUTES` в `routers/auth.py`);
+* JWT (HS256), токен в cookie `access_token`; время жизни — `ACCESS_TOKEN_EXPIRE_MINUTES` (0 по умолчанию = бессрочный токен без `exp`);
 * пароли — Argon2 (passlib);
 * роли: Admin (полный доступ), Editor (шаблоны и печать), User (только печать);
 * CORS: `ALLOWED_ORIGINS` — список доменов через запятую; пусто = только same-origin запросы; `*` допустим только без credentials;
