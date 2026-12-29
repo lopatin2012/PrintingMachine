@@ -12,7 +12,7 @@ uvicorn main:app --reload
 # Swagger UI at http://localhost:8000/api/docs
 # Windows-сервер: `run.bat` в корне — сам обновляет зависимости (pip install -r requirements.txt), UTF-8 в логах, не закрывает окно при падении. Хост/порт берёт из `.env` (`SERVICE_HOST`/`SERVICE_PORT` — как в main.py, по умолчанию 0.0.0.0:8111)
 
-# Run tests (pure unit tests — no DB, .env, or printer needed; ~238 tests, ~4 s)
+# Run tests (pure unit tests — no DB, .env, or printer needed; ~246 tests, ~4 s)
 python -m pytest
 # Один файл/папка:
 python -m pytest tests/services/test_datamatrix_renderer.py -v
@@ -57,10 +57,10 @@ Single-package FastAPI app — no monorepo, no separate packages.
 
 ## Tests
 
-- Tests live under `tests/`, mirroring the source packages: `tests/services/` (12 files), `tests/helpers/`, `tests/routers/`, `tests/schemas/`, `tests/auth/`, plus `tests/test_error_handlers.py`. There is **no** `tests/__init__.py` (application packages are namespace packages), and pytest has no config beyond `requirements.txt` + the root `conftest.py`.
+- Tests live under `tests/`, mirroring the source packages: `tests/services/` (15 files), `tests/helpers/`, `tests/routers/`, `tests/schemas/`, `tests/auth/`, plus `tests/test_error_handlers.py`. There is **no** `tests/__init__.py` (application packages are namespace packages), and pytest has no config beyond `requirements.txt` + the root `conftest.py`.
 - The root `conftest.py` only puts the repo root on `sys.path`, so `from services... import ...` / `from main import app` work regardless of how pytest is launched.
 - Pure unit tests — they import app modules and need no DB, `.env`, or printer (app import is side-effect free; lifespan only runs when a server/TestClient context starts). External I/O is faked (`httpx.AsyncClient` is monkeypatched), so no network / Labelary / zplr calls.
-- 28 files: `tests/test_error_handlers.py`, `tests/services/` (12: codes, datamatrix, layout/positioning, print queue incl. zebra stream, uip service, zpl PIL renderer), `tests/helpers/` (build_product_zpl, placeholders, printer_availability), `tests/routers/` (datamatrix_file, codes cache/limits, public_template_selection, templates_editor_zpl_io), `tests/schemas/test_code_template_label_type.py`, `tests/auth/` (required, token_expiry). Some router tests read Jinja templates/static JS directly from disk (e.g. `test_templates_editor_zpl_io.py`).
+- 27 files: `tests/test_error_handlers.py`, `tests/services/` (15: codes, datamatrix, layout/positioning, print queue incl. zebra stream / recovery / no-duplicates, task payload, uip service, zpl PIL renderer), `tests/helpers/` (build_product_zpl, placeholders, printer_availability), `tests/routers/` (datamatrix_file, codes cache/limits, public_template_selection, templates_editor_zpl_io), `tests/schemas/test_code_template_label_type.py`, `tests/auth/` (required, token_expiry). Some router tests read Jinja templates/static JS directly from disk (e.g. `test_templates_editor_zpl_io.py`).
 - Convention: new functionality must be covered by tests; bug fixes add a regression test. When behavior changes significantly, update the existing tests.
 
 ## Fixtures
@@ -75,8 +75,8 @@ Single-package FastAPI app — no monorepo, no separate packages.
 - **DB:** SQLAlchemy 2.x async (`AsyncSession`, `async_sessionmaker`), all DB access via `get_db()` dependency
 - **Naming:** Russian variable names in UI/logic, English in DB schemas; files use English names
 - **Templates:** Jinja2 with custom date filters in `templates_config.py`
-- **No linting/formatting/type-checking tools** are configured — no ruff, mypy, flake8, or black
-- **No CI/CD** — no GitHub Actions, no Docker setup
+- **Linting:** `ruff` is configured minimally (`.ruff.toml`: only `E9,F63,F7,F82` — syntax/undefined names); no formatter, mypy, flake8, or black. Install dev deps with `pip install -r requirements-dev.txt`, then `ruff check .`. Don't enable broader rule sets without a separate cleanup.
+- **CI:** `.github/workflows/ci.yml` (GitHub Actions) runs ruff + pytest against a clean Postgres 16 service, then verifies migrations: `python migrate.py` on an empty DB must end at `alembic current` `(head)`, and the latest migration must survive `alembic downgrade -1` + `alembic upgrade head`. Raw `alembic upgrade head` from an empty DB does NOT work (early revisions assume pre-existing tables such as `workshop_users`); CI deliberately uses `migrate.py`. No Docker setup for the app itself.
 
 ## Gotchas
 
