@@ -1677,8 +1677,8 @@ header .link-button {
     justify-content: space-between;
     gap: 8px;
     padding: 2px 6px 8px;
-    border-bottom: 1px solid #eef0f6;
-    margin-bottom: 8px;
+    border-bottom: 1px solid #cfd7ea;
+    margin-bottom: 0;
 }
 
 .sidebar-brand {
@@ -1706,19 +1706,32 @@ header .link-button {
 .sidebar-nav {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0;
 }
 
 .nav-group {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    padding: 6px 0;
+}
+
+.nav-group:first-child {
+    padding-top: 4px;
+}
+
+.nav-group:last-child {
+    padding-bottom: 0;
+}
+
+.nav-group + .nav-group {
+    border-top: 1px solid #cfd7ea;
 }
 
 .nav-group-title {
     padding: 0 8px;
     margin-bottom: 4px;
-    color: #6c757d;
+    color: #3f4b73;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
