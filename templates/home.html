@@ -6,122 +6,150 @@
 {% block content %}
 <div class="dashboard">
     {% if is_default_password %}
-    <div class="warning-banner" style="background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:12px 16px;margin-bottom:20px;color:#664d03;">
-        ⚠️ Вы используете пароль по умолчанию (<b>admin</b>). Рекомендуется немедленно сменить пароль администратора.
-    </div>
-    {% endif %}
-    <!-- Админ панель -->
-    {% if user and user.role.is_admin %}
-    <div class="role-panel admin admin-panel">
-        <h2>
-            <span class="role-icon">👑</span> Администратор
-        </h2>
-        <span class="role-badge admin margin-left-20"> Полный доступ</span>
-    </div>
-    <div class="button-grid">
-        <a href="/workshops" class="action-button primary">
-            <span class="button-icon">🏭</span>
-            <span class="button-text">Цеха</span>
-        </a>
-        <a href="/lines" class="action-button primary">
-            <span class="button-icon">🚃</span>
-            <span class="button-text">Линии</span>
-        </a>
-        <a href="/printers" class="action-button primary">
-            <span class="button-icon">🖨️</span>
-            <span class="button-text">Принтеры</span>
-        </a>
-        <a href="/printers/control" class="action-button primary">
-            <span class="button-icon">🖥️</span>
-            <span class="button-text">Контроль принтеров</span>
-        </a>
-        <a href="/roles" class="action-button primary">
-            <span class="button-icon">👥</span>
-            <span class="button-text">Роли</span>
-        </a>
-        <a href="/users" class="action-button primary">
-            <span class="button-icon">👤</span>
-            <span class="button-text">Пользователи</span>
-        </a>
-        <a href="/workshop-users" class="action-button primary">
-            <span class="button-icon">👷‍♂️</span>
-            <span class="button-text">Пользователи цеха</span>
-        </a>
-        <a href="/products" class="action-button primary">
-            <span class="button-icon">📦</span>
-            <span class="button-text">Продукты</span>
-        </a>
-        <a href="/templates" class="action-button primary">
-            <span class="button-icon">📝</span>
-            <span class="button-text">Шаблоны</span>
-        </a>
-        <a href="/printing" class="action-button success">
-            <span class="button-icon">🖨️</span>
-            <span class="button-text">Печать этикеток</span>
-        </a>
-        <a href="/datamatrix-print" class="action-button success">
-            <span class="button-icon">📄</span>
-            <span class="button-text">DataMatrix из файла</span>
-        </a>
+    <div class="warning-banner" role="alert">
+        <div class="warning-banner-text">
+            ⚠️ Вы используете пароль по умолчанию (<b>admin</b>). Рекомендуется немедленно сменить пароль администратора.
+        </div>
+        <a class="warning-action" href="/users">Сменить пароль</a>
     </div>
     {% endif %}
 
-    <!-- Редактор панель -->
-    {% if user and (user.role.is_admin or user.role.is_editor) %}
-    <div class="role-panel editor-panel">
-        <div class="panel-header">
-            <h2><span class="role-icon">✏️</span> Редактор</h2>
-            <span class="role-badge editor margin-left-20">Редактирование</span>
-        </div>
-        <div class="button-grid">
-            <a href="/templates" class="action-button primary">
-                <span class="button-icon">📝</span>
-                <span class="button-text">Шаблоны</span>
-            </a>
-            <a href="/printing" class="action-button success">
-                <span class="button-icon">🖨️</span>
-                <span class="button-text">Печать этикеток</span>
-            </a>
-            <a href="/datamatrix-print" class="action-button success">
-                <span class="button-icon">📄</span>
-                <span class="button-text">DataMatrix из файла</span>
-            </a>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Пользователь панель -->
     {% if user %}
-    <div class="role-panel user-panel">
-        <div class="panel-header">
-            <h2><span class="role-icon">👤</span> Пользователь</h2>
-            <span class="role-badge user">Просмотр и печать</span>
+        {% set role_class = 'admin' if user.role and user.role.is_admin else ('editor' if user.role and user.role.is_editor else 'user') %}
+        <div class="role-panel {{ role_class }} dashboard-role">
+            <div class="panel-header">
+                <h2>
+                    <span class="role-icon" aria-hidden="true">{{ '👑' if role_class == 'admin' else ('✏️' if role_class == 'editor' else '👤') }}</span>
+                    {% if role_class == 'admin' %}Администратор{% elif role_class == 'editor' %}Редактор{% else %}Пользователь{% endif %}
+                </h2>
+                <span class="role-badge {{ role_class }}">
+                    {% if role_class == 'admin' %}Полный доступ{% elif role_class == 'editor' %}Редактирование{% else %}Просмотр и печать{% endif %}
+                </span>
+            </div>
+            <p class="dashboard-role-hint">
+                {% if role_class == 'admin' %}
+                    Управление производством, справочниками, доступом и печатью в одном месте.
+                {% elif role_class == 'editor' %}
+                    Печать этикеток, DataMatrix из файла и работа с шаблонами.
+                {% else %}
+                    Печать этикеток и DataMatrix из файла.
+                {% endif %}
+            </p>
         </div>
-        <div class="button-grid">
-            <a href="/printing" class="action-button success">
-                <span class="button-icon">🖨️</span>
-                <span class="button-text">Печать этикеток</span>
-            </a>
-            <a href="/datamatrix-print" class="action-button success">
-                <span class="button-icon">📄</span>
-                <span class="button-text">DataMatrix из файла</span>
-            </a>
+
+        <section class="dashboard-section" aria-labelledby="dashboard-print-title">
+            <div class="section-heading">
+                <h2 id="dashboard-print-title">Печать</h2>
+                <span class="section-hint">Основные действия</span>
+            </div>
+            <div class="primary-actions">
+                <a href="/printing" class="action-button success primary-cta">
+                    <span class="button-icon" aria-hidden="true">🖨️</span>
+                    <span class="button-copy">
+                        <span class="button-text">Печать этикеток</span>
+                        <span class="button-hint">Шаблоны, партии и коробки</span>
+                    </span>
+                </a>
+                <a href="/datamatrix-print" class="action-button success primary-cta">
+                    <span class="button-icon" aria-hidden="true">📄</span>
+                    <span class="button-copy">
+                        <span class="button-text">DataMatrix из файла</span>
+                        <span class="button-hint">Загрузка кодов, раскладка и печать</span>
+                    </span>
+                </a>
+            </div>
+        </section>
+
+        {% if user.role and user.role.is_admin %}
+        <section class="dashboard-section" aria-labelledby="dashboard-refs-title">
+            <div class="section-heading">
+                <h2 id="dashboard-refs-title">Справочники</h2>
+                <span class="section-hint">Продукты и шаблоны</span>
+            </div>
+            <div class="button-grid compact-grid">
+                <a href="/products" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">📦</span>
+                    <span class="button-text">Продукты</span>
+                </a>
+                <a href="/templates" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">📝</span>
+                    <span class="button-text">Шаблоны</span>
+                </a>
+            </div>
+        </section>
+
+        <section class="dashboard-section" aria-labelledby="dashboard-prod-title">
+            <div class="section-heading">
+                <h2 id="dashboard-prod-title">Производство</h2>
+                <span class="section-hint">Цеха, линии и принтеры</span>
+            </div>
+            <div class="button-grid compact-grid">
+                <a href="/workshops" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">🏭</span>
+                    <span class="button-text">Цеха</span>
+                </a>
+                <a href="/lines" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">🚃</span>
+                    <span class="button-text">Линии</span>
+                </a>
+                <a href="/printers" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">🖨️</span>
+                    <span class="button-text">Принтеры</span>
+                </a>
+                <a href="/printers/control" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">🖥️</span>
+                    <span class="button-text">Контроль принтеров</span>
+                </a>
+            </div>
+        </section>
+
+        <section class="dashboard-section" aria-labelledby="dashboard-access-title">
+            <div class="section-heading">
+                <h2 id="dashboard-access-title">Доступ</h2>
+                <span class="section-hint">Пользователи и роли</span>
+            </div>
+            <div class="button-grid compact-grid">
+                <a href="/users" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">👤</span>
+                    <span class="button-text">Пользователи</span>
+                </a>
+                <a href="/workshop-users" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">👷‍♂️</span>
+                    <span class="button-text">Пользователи цеха</span>
+                </a>
+                <a href="/roles" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">👥</span>
+                    <span class="button-text">Роли</span>
+                </a>
+            </div>
+        </section>
+        {% elif user.role and user.role.is_editor %}
+        <section class="dashboard-section" aria-labelledby="dashboard-editor-title">
+            <div class="section-heading">
+                <h2 id="dashboard-editor-title">Редактирование</h2>
+                <span class="section-hint">Шаблоны этикеток</span>
+            </div>
+            <div class="button-grid compact-grid">
+                <a href="/templates" class="action-button primary compact">
+                    <span class="button-icon" aria-hidden="true">📝</span>
+                    <span class="button-text">Шаблоны</span>
+                </a>
+            </div>
+        </section>
+        {% endif %}
+    {% else %}
+    <div class="guest-message">
+        <div class="guest-panel">
+            <h2>👋 Добро пожаловать!</h2>
+            <p>Пожалуйста, войдите в систему для доступа к функционалу печати.</p>
+            <div class="guest-buttons">
+                <a href="/user_login" class="action-button success large">
+                    <span class="button-icon" aria-hidden="true">🔑</span>
+                    <span class="button-text">Войти</span>
+                </a>
+            </div>
         </div>
     </div>
     {% endif %}
 </div>
-{% if not user %}
-<div class="guest-message">
-    <div class="guest-panel">
-        <h2>👋 Добро пожаловать!</h2>
-        <p>Пожалуйста, войдите в систему для доступа к функционалу печати.</p>
-        <div class="guest-buttons">
-            <a href="/user_login" class="action-button success large">
-                <span class="button-icon">🔑</span>
-                <span class="button-text">Войти</span>
-            </a>
-        </div>
-    </div>
-</div>
-{% endif %}
 {% endblock %}
