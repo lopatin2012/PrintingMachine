@@ -2539,3 +2539,115 @@ a:focus-visible {
         flex: 1;
     }
 }
+
+/* Страница «Печать этикеток»: компактно, в одном стиле с главной */
+.printing-container .search-section {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+}
+
+.printing-container .search-wrapper {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.printing-container .search-input {
+    height: 38px;
+    padding: 7px 38px 7px 38px;
+    border-width: 1px;
+    border-radius: 20px;
+    font-size: 14px;
+}
+
+.printing-container .clear-btn {
+    right: 10px;
+    font-size: 17px;
+}
+
+.printing-container .products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.printing-container .product-card {
+    padding: 12px 14px;
+    border-width: 1px;
+    border-radius: 10px;
+}
+
+.printing-container .product-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.09);
+}
+
+.printing-container .product-header {
+    margin-bottom: 8px;
+}
+
+.printing-container .product-name {
+    min-height: 0;
+    margin-bottom: 6px;
+    font-size: 16px;
+    line-height: 1.25;
+}
+
+.printing-container .product-codes {
+    gap: 6px;
+}
+
+.printing-container .product-code-badge {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+.printing-container .product-info {
+    margin: 8px 0;
+    padding-top: 8px;
+}
+
+.printing-container .info-item {
+    margin-bottom: 4px;
+    font-size: 13px;
+}
+
+.printing-container .btn-select-product {
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.printing-container .btn-select-product:hover {
+    transform: none;
+}
+
+.printing-container .jobs-section,
+.printing-container .admin-section {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+}
+
+.printing-container .jobs-section .section-title {
+    margin-bottom: 10px;
+    font-size: 17px;
+}
+
+.printing-container .search-hint {
+    margin-top: 6px;
+    font-size: 12px;
+}
+
+@media (max-width: 520px) {
+    .printing-container .products-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .printing-container .search-input {
+        height: 36px;
+        padding-left: 34px;
+        padding-right: 32px;
+    }
+}
