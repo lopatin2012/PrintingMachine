@@ -1,10 +1,11 @@
 # test_print_queue_no_duplicates.py
 """Тесты защиты от дублей при обрыве/повторе печати.
 
-Прогресс (printed_count) фиксируется в БД ДО отправки этикетки. Поэтому если
-отправка оборвалась (сеть/partial format/рестарт), этикетка пропускается
-(сдвиг вперёд), а не отправляется повторно. Для DataMatrix это важно: дубль
-кода на физической этикетке недопустим.
+Прогресс (printed_count) резервируется в БД ДО отправки пачки с запасом на
+batch_size (один коммит на пачку). Если отправка оборвалась (сеть/partial
+format/рестарт), остаток зарезервированной пачки пропускается (сдвиг вперёд),
+а не отправляется повторно. Для DataMatrix это важно: дубль кода на физической
+этикетке недопустим.
 """
 
 import asyncio
@@ -58,9 +59,9 @@ def _task(boxes_count=4, batch_size=2):
     )
 
 
-def test_failed_send_skips_label_and_does_not_repeat_it(monkeypatch):
+def test_failed_send_skips_reserved_batch_tail_and_does_not_repeat_it(monkeypatch):
     queue = PrinterQueue(lambda: None)
-    task = _task(boxes_count=4, batch_size=2)
+    task = _task(boxes_count=5, batch_size=3)
     job = SimpleNamespace(
         status='processing', printed_count=0, completed_at=None,
         task_payload=b'old',
@@ -108,21 +109,25 @@ def test_failed_send_skips_label_and_does_not_repeat_it(monkeypatch):
     except socket.timeout:
         pass
 
-    # Прогресс зафиксирован ДО отправки второй этикетки: она уже пропущена.
-    assert task.printed_count == 2
-    assert job.printed_count == 2
-    assert commits_at_send[:2] == [1, 2]
+    # Один коммит на пачку из 3 этикеток: прогресс сразу ушёл на 3 вперёд,
+    # поэтому после обрыва на второй этикетке пропускается и третья.
+    assert task.printed_count == 3
+    assert job.printed_count == 3
+    assert db.commits == 1
+    assert commits_at_send[:2] == [1, 1]
     assert len(send_calls) == 2
 
-    # Повтор после обрыва начинается со следующей (третий индекс), а не с
-    # оборвавшейся второй — дубля нет.
+    # Повтор после обрыва начинается с 4-й этикетки (индекс 3): ни одна
+    # этикетка первой пачки не отправляется повторно — дублей нет.
     asyncio.run(queue._print_boxes(task, db, '^XA^XZ', task.printed_count))
 
-    assert len(send_calls) == 4  # этикетки 0, 1(обрыв), 2, 3 — без повтора 1
-    assert task.printed_count == 4
-    assert job.printed_count == 4
+    assert len(send_calls) == 4  # этикетки 0, 1(обрыв), 3, 4; 2 пропущена
+    assert task.printed_count == 5
+    assert job.printed_count == 5
     assert job.status == 'completed'
     assert job.task_payload is None
+    # Коммиты: резерв первой пачки, резерв второй пачки, завершение задания.
+    assert db.commits == 3
     # Очистка очереди принтера только при старте с нуля (первая попытка), при
     # докачке с пропуском — уже без очистки.
     assert len(clear_calls) == 1

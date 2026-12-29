@@ -54,9 +54,10 @@ def rasterize_datamatrix(zpl: str) -> str:
         return zpl
     return rasterized if replaced else zpl
 
-# Прогресс (printed_count) фиксируется в БД ПЕРЕД отправкой каждой этикетки:
-# при обрыве/рестарте недоотправленная этикетка пропускается (сдвиг вперёд),
-# а не печатается повторно — дубли кодов DataMatrix недопустимы.
+# Прогресс (printed_count) фиксируется в БД ПЕРЕД отправкой пачки с запасом
+# вперёд (i + batch_size): при обрыве/рестарте остаток пачки пропускается
+# (сдвиг вперёд), а не печатается повторно — дубли кодов DataMatrix
+# недопустимы. Для непрерывных драйверов резерв — одна этикетка.
 # Сколько раз подряд ждать недоступный принтер, прежде чем сдаться.
 MAX_UNREACHABLE_WAITS = 60
 # Сколько сетевых сбоев подряд при печати допускаем (переподключение), затем отказ.
@@ -457,8 +458,9 @@ class PrinterQueue:
         #  - принтер недоступен — ждём с растущим backoff (не «убиваем» задание
         #    через пару секунд), затем продолжаем;
         #  - обрыв при печати — создаём новое подключение и продолжаем со
-        #    следующей этикетки: прогресс коммитится ДО отправки, поэтому
-        #    оборвавшаяся этикетка пропускается и не дублируется.
+        #    следующего неотправленного резерва: прогресс коммитится ДО
+        #    отправки пачки с запасом вперёд, поэтому остаток пачки
+        #    пропускается и не дублируется.
         unreachable_waits = 0
         reconnect_count = 0
         partial_recoveries = 0
@@ -682,6 +684,10 @@ class PrinterQueue:
                             # после уже отправленных полных форматов).
                             await self._wait_for_batch_gate(
                                 task, i, driver, label_inches, sock=sock)
+                            # Резервируем прогресс на всю пачку ОДНИМ коммитом:
+                            # при обрыве остаток пачки пропускается (без дублей).
+                            await self._reserve_progress(
+                                task, job, db, i + task.batch_size)
                     elif batch_conn is None:
                         # Начало новой пачки. Гейт очереди выполняется ТОЛЬКО
                         # здесь — когда соединение принтера закрыто (опрос
@@ -696,6 +702,8 @@ class PrinterQueue:
                             (task.printer_ip, task.printer_port), 10)
                         batch_conn.settimeout(TSC_SEND_TIMEOUT)
                         labels_in_batch = 0
+                        await self._reserve_progress(
+                            task, job, db, i + task.batch_size)
                 else:
                     # Непрерывный режим (драйверы без batch_send): контроль
                     # буфера по числу форматов (~HS eee) раз в секунду.
@@ -703,18 +711,11 @@ class PrinterQueue:
                     if now - last_buffer_check >= BUFFER_CHECK_INTERVAL:
                         last_buffer_check = now
                         await self._control_printer_buffer(task, sock)
+                    # Для непрерывных драйверов резервируем одну этикетку.
+                    await self._reserve_progress(task, job, db, i + 1)
 
                 box_zpl = build_box_zpl(task, i, prepared_code)
                 label_bytes = box_zpl.encode('utf-8')
-
-                # Фиксируем прогресс ДО отправки: если отправка оборвётся
-                # (сеть/partial format) или сервис перезапустится, эта
-                # этикетка уже считается обработанной и не будет напечатана
-                # повторно. Приоритет — не допускать дублей кодов DataMatrix,
-                # поэтому возможен пропуск недоотправленной этикетки.
-                task.printed_count = i + 1
-                job.printed_count = task.printed_count
-                await db.commit()
 
                 send_sock = sock if (not batch_mode or persistent_batch) else batch_conn
                 await asyncio.to_thread(
@@ -759,6 +760,24 @@ class PrinterQueue:
         job.task_payload = None
         await db.commit()
         logger.info("Задание %s успешно завершено", task.job_id)
+
+    async def _reserve_progress(
+        self, task: PrintTask, job: PrintJob, db: AsyncSession, count: int,
+    ) -> None:
+        """Зафиксировать прогресс с запасом вперёд (at-most-once).
+
+        Вызывается перед отправкой пачки: ``printed_count`` сразу становится
+        равным концу резерва (не больше ``boxes_count``) и коммитится один раз
+        на пачку. Если отправка оборвётся, остаток резерва будет пропущен при
+        повторном подключении/рестарте — дублей этикеток и кодов DataMatrix не
+        возникает. Для непрерывных драйверов резерв равен одной этикетке.
+        """
+        reserved = min(count, task.boxes_count)
+        if reserved <= task.printed_count:
+            return
+        task.printed_count = reserved
+        job.printed_count = reserved
+        await db.commit()
 
     async def _query_status(self, task: PrintTask, sock, timeout: float = 1.0) -> dict:
         """Статус принтера: по рабочему сокету (во время печати) или через
