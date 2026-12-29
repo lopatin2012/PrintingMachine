@@ -2571,15 +2571,19 @@ a:focus-visible {
 }
 
 .printing-container .products-grid {
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
     margin-bottom: 12px;
 }
 
 .printing-container .product-card {
-    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
     border-width: 1px;
     border-radius: 10px;
+    cursor: pointer;
 }
 
 .printing-container .product-card:hover {
@@ -2587,45 +2591,52 @@ a:focus-visible {
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.09);
 }
 
+.printing-container .product-card:focus-visible {
+    outline: 3px solid rgba(74, 85, 162, 0.35);
+    outline-offset: 2px;
+    border-color: var(--primary);
+}
+
 .printing-container .product-header {
-    margin-bottom: 8px;
+    margin-bottom: 0;
 }
 
 .printing-container .product-name {
     min-height: 0;
     margin-bottom: 6px;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.25;
 }
 
 .printing-container .product-codes {
-    gap: 6px;
+    gap: 4px;
 }
 
 .printing-container .product-code-badge {
-    padding: 3px 8px;
-    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 12px;
+    font-size: 11px;
 }
 
-.printing-container .product-info {
-    margin: 8px 0;
-    padding-top: 8px;
-}
-
-.printing-container .info-item {
-    margin-bottom: 4px;
-    font-size: 13px;
-}
-
-.printing-container .btn-select-product {
-    gap: 6px;
-    padding: 8px 12px;
+.printing-container .product-select-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-end;
+    padding: 4px 10px;
     border-radius: 8px;
-    font-size: 13px;
+    background: rgba(74, 85, 162, 0.1);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    transition: background 0.2s, color 0.2s;
 }
 
-.printing-container .btn-select-product:hover {
-    transform: none;
+.printing-container .product-card:hover .product-select-action,
+.printing-container .product-card:focus-visible .product-select-action {
+    background: linear-gradient(135deg, var(--primary) 0%, #5a67b5 100%);
+    color: white;
 }
 
 .printing-container .jobs-section,
