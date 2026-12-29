@@ -24,6 +24,7 @@ from crud.code_template import CodeTemplateCRUD
 from schemas import PrintJobCreate, normalize_label_type
 from models import User, Workshop, Line, PrintJob, WorkshopUser, Product, Printer, CodeTemplate
 from services.print_queue import PrintTask
+from services.print_task_payload import serialize_task_payload
 from services.datamatrix_service import (
     DatamatrixServiceError,
     fetch_datamatrix_codes,
@@ -422,7 +423,6 @@ async def start_printing(
         status='pending'
     )
     print_job = await print_job_crud.create(db, print_job_data)
-    await db.commit()
 
     print_task = PrintTask(
         job_id=print_job.id,
@@ -444,6 +444,10 @@ async def start_printing(
         uip_include_batch=bool(template.uip_include_batch),
         datamatrix_codes=datamatrix_codes,
     )
+    # Сохраняем параметры до постановки в очередь: при перезапуске сервиса
+    # задание будет восстановлено из БД (см. PrinterQueue.recover_pending).
+    print_job.task_payload = serialize_task_payload(print_task)
+    await db.commit()
 
     printer_queue = request.app.state.printer_queue
 
@@ -453,6 +457,7 @@ async def start_printing(
         if job:
             job.status = 'failed'
             job.error_message = 'Очередь печати не инициализирована'
+            job.task_payload = None
             await db.commit()
         raise HTTPException(
             status_code=503,
@@ -507,6 +512,7 @@ async def stop_print_job(
     # Если задание не нашлось в очереди — обновляем БД напрямую
     job.status = 'cancelled'
     job.error_message = 'Остановлено оператором'
+    job.task_payload = None
     await db.commit()
     return JSONResponse({
         "success": True,

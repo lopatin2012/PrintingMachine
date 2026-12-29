@@ -9,6 +9,7 @@ from datetime import datetime
 from uuid import UUID
 from typing import Callable, AsyncGenerator, Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from helpers.printer_drivers import get_driver_or_default
@@ -25,6 +26,10 @@ from services.datamatrix_file import (
     find_unencodable_code,
 )
 from models import PrintJob
+from services.print_task_payload import (
+    TaskPayloadError,
+    deserialize_task_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +243,57 @@ class PrinterQueue:
         self._queues.clear()
         logger.info("Очередь печати остановлена")
 
+    async def recover_pending(self) -> int:
+        """Поднять прерванные задания (pending/processing) после рестарта.
+
+        Параметры PrintTask лежат в ``PrintJob.task_payload``; прогресс
+        (``printed_count``) уже в БД и сохраняется при восстановлении. Задания
+        без payload (старые записи до появления колонки) или с повреждённым
+        payload помечаются failed, чтобы не висели вечно.
+        """
+        db, gen = await self._get_db()
+        restored: list[PrintTask] = []
+        try:
+            result = await db.execute(
+                select(PrintJob)
+                .where(PrintJob.status.in_(('pending', 'processing')))
+                .order_by(PrintJob.created_at)
+            )
+            jobs = result.scalars().all()
+            for job in jobs:
+                if not job.task_payload:
+                    message = (
+                        'Не удалось восстановить задание после перезапуска: '
+                        'нет сохранённых параметров'
+                    )
+                    job.status = 'failed'
+                    job.error_message = message
+                    logger.warning('Задание %s: %s', job.id, message)
+                    continue
+                try:
+                    task = deserialize_task_payload(job.task_payload)
+                except TaskPayloadError as e:
+                    message = (
+                        f'Не удалось восстановить задание после перезапуска: {e}'
+                    )
+                    job.status = 'failed'
+                    job.error_message = message[:500]
+                    logger.error('Задание %s: %s', job.id, message)
+                    continue
+                task.printed_count = int(job.printed_count or 0)
+                restored.append(task)
+            await db.commit()
+        finally:
+            await self._close_db(db, gen)
+
+        for task in restored:
+            await self.enqueue(task)
+        if restored:
+            logger.info(
+                'Восстановлено заданий после перезапуска: %d', len(restored),
+            )
+        return len(restored)
+
     async def enqueue(self, task: PrintTask):
         self._active_tasks[str(task.job_id)] = task
         key = self._printer_key(task.printer_ip, task.printer_port)
@@ -375,6 +431,7 @@ class PrinterQueue:
                 job.status = 'failed'
                 job.error_message = message[:500]
                 job.printed_count = 0
+                job.task_payload = None
                 await db.commit()
                 logger.error('Задание %s: %s', job_id_str, message)
                 return
@@ -390,6 +447,7 @@ class PrinterQueue:
                 job.status = 'failed'
                 job.error_message = message[:500]
                 job.printed_count = 0
+                job.task_payload = None
                 await db.commit()
                 logger.error('Задание %s: %s', job_id_str, message)
                 return
@@ -697,6 +755,7 @@ class PrinterQueue:
         job.status = 'completed'
         job.completed_at = datetime.now()
         job.printed_count = task.boxes_count
+        job.task_payload = None
         await db.commit()
         logger.info("Задание %s успешно завершено", task.job_id)
 
@@ -996,6 +1055,7 @@ class PrinterQueue:
                 job.status = 'failed'
                 job.error_message = error[:500]
                 job.printed_count = printed_count
+                job.task_payload = None
                 await db.commit()
             await self._close_db(db, gen)
         except Exception as e:
@@ -1009,5 +1069,6 @@ class PrinterQueue:
             job.error_message = 'Остановлено оператором'
             if printed_count:
                 job.printed_count = printed_count
+            job.task_payload = None
             await db.commit()
         logger.info("Задание %s отменено", job_id)

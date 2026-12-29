@@ -41,6 +41,7 @@ from services.datamatrix_file import (
 )
 from services.datamatrix_renderer import DataMatrixEncodeError
 from services.print_queue import PrintTask
+from services.print_task_payload import serialize_task_payload
 from templates_config import templates
 
 logger = logging.getLogger(__name__)
@@ -312,6 +313,9 @@ async def print_datamatrix_file(
         file_codes=codes,
         label_layout=layout,
     )
+    # Параметры задания сохраняем для восстановления после перезапуска.
+    print_job.task_payload = serialize_task_payload(print_task)
+    await db.commit()
 
     printer_queue = getattr(request.app.state, 'printer_queue', None)
     if not printer_queue:
@@ -319,6 +323,7 @@ async def print_datamatrix_file(
         if job:
             job.status = 'failed'
             job.error_message = 'Очередь печати не инициализирована'
+            job.task_payload = None
             await db.commit()
         return _error('Очередь печати не инициализирована', status_code=503)
 
