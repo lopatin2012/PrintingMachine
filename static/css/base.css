@@ -3213,11 +3213,11 @@ header .header-content {
     left: 0;
     z-index: 3000;
     width: 0;
-    height: 3px;
+    height: 4px;
     opacity: 0;
     pointer-events: none;
     background: linear-gradient(90deg, #5a67b5 0%, #3b8fca 50%, #5a67b5 100%);
-    box-shadow: 0 0 10px rgba(90, 103, 181, 0.55);
+    box-shadow: 0 0 14px rgba(90, 103, 181, 0.7), 0 1px 4px rgba(31, 41, 55, 0.2);
     transition: width 0.25s ease, opacity 0.15s ease;
 }
 
@@ -3280,5 +3280,66 @@ body.page-leaving .app-sidebar {
     .page-loader-bar.is-loading,
     .page-loader-bar.is-done {
         transition: opacity 0.1s ease;
+    }
+}
+
+/* Заметный индикатор загрузки при переходе между страницами */
+.page-loader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.14s ease, visibility 0.14s ease;
+}
+
+body.page-leaving .page-loader-overlay {
+    opacity: 1;
+    visibility: visible;
+}
+
+.page-loader-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 22px;
+    border: 1px solid #d8deef;
+    border-radius: 14px;
+    background: #ffffff;
+    color: #2b3566;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: 0 12px 32px rgba(31, 41, 55, 0.18);
+}
+
+.page-loader-spinner {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border: 3px solid rgba(90, 103, 181, 0.2);
+    border-top-color: #5a67b5;
+    border-radius: 50%;
+    animation: pageLoaderSpin 0.7s linear infinite;
+}
+
+@keyframes pageLoaderSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-loader-overlay {
+        transition: none;
+    }
+
+    .page-loader-spinner {
+        animation: none;
     }
 }
