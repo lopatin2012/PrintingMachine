@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import subprocess
 import sys
 from datetime import datetime
@@ -16,6 +15,7 @@ from fastapi.responses import HTMLResponse, FileResponse
 from starlette.responses import JSONResponse
 
 import models
+from config import ALLOWED_ORIGINS, IS_DEBUG, SERVICE_HOST, SERVICE_PORT
 from helper import BASE_DIR
 from security import get_current_user_optional
 from auth_utils import verify_password
@@ -41,8 +41,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Режим работы.
-IS_DEBUG = os.getenv("DEBUG", "True").lower() == "true"
+# Режим работы/порт/разрешённые домены — из config.py (IS_DEBUG,
+# SERVICE_HOST, SERVICE_PORT, ALLOWED_ORIGINS).
 
 # Очередь печати создаёт отдельный воркер на каждый принтер автоматически при
 # постановке задания (см. services/print_queue.py) — фиксированного числа
@@ -149,14 +149,9 @@ from fastapi.middleware.gzip import GZipMiddleware
 # в 5–10 раз. Статика и PNG меньше порога и не сжимаются.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-# Разрешённые домены для CORS (переменная ALLOWED_ORIGINS, через запятую).
+# Разрешённые домены для CORS (config.ALLOWED_ORIGINS, через запятую).
 # По умолчанию список пуст — CORS отключён, работают только same-origin запросы
 # (веб-интерфейс на том же домене CORS не требует).
-ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv('ALLOWED_ORIGINS', '').split(',')
-    if origin.strip()
-]
 
 if ALLOWED_ORIGINS:
     allow_credentials = '*' not in ALLOWED_ORIGINS
@@ -296,8 +291,8 @@ async def internal_exception_handler(request: Request, exc: Exception):
 if __name__ == '__main__':
     import uvicorn
 
-    HOST = os.getenv('SERVICE_HOST', '0.0.0.0')
-    PORT = os.getenv('SERVICE_PORT', 8000)
+    HOST = SERVICE_HOST
+    PORT = SERVICE_PORT
 
     logger.info(f'Запуск сервера на http://{HOST}:{PORT}')
     logger.info(f'Документация: http://{HOST}:{PORT}/api/docs')

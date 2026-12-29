@@ -1,6 +1,5 @@
 # security.py
 
-import os
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional, Any, Coroutine
@@ -15,15 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models import User
 from crud.user import UserCRUD
 from database import get_db
+from config import ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY
 
 user_crud = UserCRUD()
 
-SECRET_KEY = os.getenv("SECRET_KEY", "90d0574d11647998cfe986d20553fa00")
 ALGORITHM = "HS256"
-# Время жизни сессии в минутах. 0 (по умолчанию) — сессия бессрочная: токен
-# выдаётся без claim'а `exp` и не истекает. Можно переопределить через env
-# ACCESS_TOKEN_EXPIRE_MINUTES (например, 480 — 8 часов).
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "0") or "0")
+# SECRET_KEY и ACCESS_TOKEN_EXPIRE_MINUTES — из config.py (с валидацией env).
+# 0 (по умолчанию) — сессия бессрочная: токен без claim'а `exp`.
 # max_age сессионной куки (сек). Для бессрочного токена ставим «надолго»; при
 # этом браузеры всё равно ограничивают срок хранения куки (Chrome/Firefox ~400 дней).
 COOKIE_MAX_AGE = (

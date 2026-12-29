@@ -16,11 +16,16 @@ PrinterDriver и зарегистрировать его через @register_dr
 его автоматически (см. README, раздел «Типы принтеров»).
 """
 import logging
-import os
 import re
 import socket
 import time
 from abc import ABC
+
+from config import (
+    ConfigError,
+    printer_dpi,
+    tsc_mileage_per_label,
+)
 
 from helpers.printers import (
     _parse_tsc_status,
@@ -302,16 +307,17 @@ class TscDriver(PrinterDriver):
         Приоритет: TSC_MILEAGE_PER_LABEL (дюймы на этикетку), затем расчёт
         из шаблона. Вернёт None, если вычислить нельзя (гейт отключится).
         """
-        override = os.getenv('TSC_MILEAGE_PER_LABEL')
+        try:
+            override = tsc_mileage_per_label()
+        except ConfigError as e:
+            logger.warning('%s — игнорирую', e)
+            override = None
         if override:
-            try:
-                return float(override)
-            except ValueError:
-                logger.warning('TSC_MILEAGE_PER_LABEL=%r — не число, игнорирую', override)
+            return override
         m = re.search(r'\^LL(\d+)', code or '')
         if not m:
             return None
-        dpi = int(os.getenv('TSC_DPI', '203'))
+        dpi = printer_dpi('tsc')
         return int(m.group(1)) / dpi
 
 

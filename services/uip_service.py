@@ -24,35 +24,27 @@
 """
 
 import logging
-import os
 import time
 from datetime import date
 
 import httpx
 
+from config import (
+    UIP_BLOCK_DRAFT,
+    UIP_SERVICE_TIMEOUT,
+    UIP_SERVICE_TOKEN,
+    UIP_SERVICE_URL,
+    UIP_STATE_CACHE_TTL,
+)
 from helpers.printers import UIP_TARGET_LENGTH
 
 logger = logging.getLogger(__name__)
 
-# Базовый адрес сервиса маркировки и путь проверки статуса УИП.
-UIP_SERVICE_URL = os.getenv(
-    'UIP_SERVICE_URL', 'http://172.16.16.27',
-).strip().rstrip('/')
-UIP_SERVICE_TOKEN = os.getenv('UIP_SERVICE_TOKEN', '').strip()
-UIP_SERVICE_TIMEOUT = float(os.getenv('UIP_SERVICE_TIMEOUT', '10'))
-# Кеш статуса для бейджа в интерфейсе: статус меняется редко, а запрос к
-# внешнему сервису занимает 1–2 секунды. 0 отключает кеш.
-UIP_STATE_CACHE_TTL = float(os.getenv('UIP_STATE_CACHE_TTL', '30'))
+# UIP_* — из config.py (адрес, токен, таймауты, кеш, запрет черновика).
 _state_cache: dict[str, tuple[float, dict]] = {}
 
 UIP_STATUS_PATH = '/uip/api/v1/status_parties/{number}/'
 
-# Запрещать ли печать, если УИП находится в статусе «Черновик».
-# По умолчанию запрет выключен (черновик можно печатать). Чтобы вернуть
-# запрет, задайте UIP_BLOCK_DRAFT=1 в окружении.
-UIP_BLOCK_DRAFT = os.getenv('UIP_BLOCK_DRAFT', '0').strip().lower() in (
-    '1', 'true', 'yes', 'on',
-)
 FORBIDDEN_UIP_STATUSES = (
     frozenset({'draft'}) if UIP_BLOCK_DRAFT else frozenset()
 )

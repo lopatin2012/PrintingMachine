@@ -23,7 +23,7 @@ python -m pytest tests/services/test_datamatrix_renderer.py -v
 ## Database
 
 - PostgreSQL + asyncpg (async driver) + psycopg2 (sync, for Alembic/fixture scripts)
-- Config in `.env`: `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME` (no `.env.example` — `.env` is gitignored; see README for the full env reference). `.env` is auto-loaded by `load_dotenv()` inside `database.py`, `migrate.py`, `export_fixtures.py`, `load_fixtures.py` — not at app import
+- Config in `.env`: `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME` (no `.env.example` — `.env` is gitignored; see README for the full env reference). **All env vars are read in `config.py`** (single source: explicit `load_dotenv` of repo `.env`, typed helpers `env_int/env_float/env_bool/env_list` raising `ConfigError` on invalid values); other modules import constants from `config`, **don't call `os.getenv` directly**. Runtime-overridable printer DPI is read via `config.printer_dpi()`; `migrate.py`/fixture scripts also import `config` for DB settings
 - Admin user created on startup from `ADMIN_LOGIN`/`ADMIN_PASSWORD`/`ADMIN_EMAIL` (defaults `admin`/`admin`)
 - The service will not start without a reachable PostgreSQL: migrations run inside `lifespan` (before any request is served) and fail startup
 - Migrations run automatically at service startup (subprocess `python migrate.py` in `main.py:lifespan`), then `database.py:init_db()` creates roles + admin

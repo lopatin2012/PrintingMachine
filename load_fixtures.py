@@ -9,24 +9,23 @@
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
 import psycopg2
-from dotenv import load_dotenv
+
+from config import DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER
 
 ROOT = Path(__file__).resolve().parent
-load_dotenv(ROOT / '.env')
 
 FIXTURES_DIR = ROOT / 'fixtures'
 
 DB = dict(
-    user=os.getenv('DB_USER', 'postgres'),
-    password=os.getenv('DB_PASSWORD', ''),
-    host=os.getenv('DB_HOST', 'localhost'),
-    port=os.getenv('DB_PORT', '5432'),
-    dbname=os.getenv('DB_NAME', 'database'),
+    user=DB_USER,
+    password=DB_PASSWORD,
+    host=DB_HOST,
+    port=DB_PORT,
+    dbname=DB_NAME,
 )
 
 
