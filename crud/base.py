@@ -1,13 +1,12 @@
 # crud/base.py
 
-from typing import Type, TypeVar, Generic, Optional, Any, Sequence
+from typing import Any, Generic, Optional, Sequence, Type, TypeVar
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, Row, RowMapping, func
-from sqlalchemy.exc import SQLAlchemyError
-
 from pydantic import BaseModel
+from sqlalchemy import Row, RowMapping, func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 ModelType = TypeVar('ModelType')
 CreateSchemaType = TypeVar('CreateSchemaType', bound=BaseModel)

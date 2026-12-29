@@ -3,21 +3,19 @@
 import logging
 
 from sqlalchemy import select
-from sqlalchemy.ext.declarative import  declarative_base
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.declarative import declarative_base
 
 from auth_utils import get_password_hash
-from config import (
-    ADMIN_EMAIL,
-    ADMIN_LOGIN,
-    ADMIN_PASSWORD,
-    DATABASE_URL,
-    DB_HOST,
-    DB_NAME,
-    DB_PASSWORD,
-    DB_PORT,
-    DB_USER,
-)
+from config import ADMIN_EMAIL as ADMIN_EMAIL
+from config import ADMIN_LOGIN as ADMIN_LOGIN
+from config import ADMIN_PASSWORD as ADMIN_PASSWORD
+from config import DATABASE_URL as DATABASE_URL
+from config import DB_HOST as DB_HOST
+from config import DB_NAME as DB_NAME
+from config import DB_PASSWORD as DB_PASSWORD
+from config import DB_PORT as DB_PORT
+from config import DB_USER as DB_USER
 
 logger = logging.getLogger(__name__)
 

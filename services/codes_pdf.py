@@ -16,7 +16,8 @@ from typing import List
 
 from PIL import Image
 
-from config import DEFAULT_PRINTER_DPI, printer_dpi
+from config import DEFAULT_PRINTER_DPI
+from config import printer_dpi as printer_dpi
 
 logger = logging.getLogger(__name__)
 

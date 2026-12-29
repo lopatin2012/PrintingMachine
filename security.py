@@ -2,19 +2,17 @@
 
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional, Any, Coroutine
-
-from jose import jwt, JWTError
+from typing import Optional
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.responses import Response
 from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import User
+from config import ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY
 from crud.user import UserCRUD
 from database import get_db
-from config import ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY
+from models import User
 
 user_crud = UserCRUD()
 

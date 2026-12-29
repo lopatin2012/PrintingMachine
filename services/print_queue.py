@@ -5,8 +5,8 @@ import socket
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import AsyncGenerator, Callable, Optional
 from uuid import UUID
-from typing import Callable, AsyncGenerator, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,10 +19,15 @@ from config import (
 )
 from helpers.printer_drivers import get_driver_or_default
 from helpers.printers import (
-    check_printer_status_async, check_printer_status_on_socket,
-    clear_printer_queue_async, recover_partial_format_async,
-    replace_cyrillic_in_zpl, substitute_placeholders, send_zpl_safely)
-from services.datamatrix_renderer import replace_datamatrix_with_graphics
+    check_printer_status_async,
+    check_printer_status_on_socket,
+    clear_printer_queue_async,
+    recover_partial_format_async,
+    replace_cyrillic_in_zpl,
+    send_zpl_safely,
+    substitute_placeholders,
+)
+from models import PrintJob
 from services.datamatrix_file import (
     CodesFileError,
     LabelLayout,
@@ -30,7 +35,7 @@ from services.datamatrix_file import (
     build_label_zpl,
     find_unencodable_code,
 )
-from models import PrintJob
+from services.datamatrix_renderer import replace_datamatrix_with_graphics
 from services.print_task_payload import (
     TaskPayloadError,
     deserialize_task_payload,

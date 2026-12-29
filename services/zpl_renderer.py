@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 from services.zpl_pil_renderer import render_zpl_to_png  # noqa: E402
 
+
 class ZPLRenderError(Exception):
     """Исключение при ошибке рендеринга ZPL"""
     pass

@@ -2,13 +2,12 @@
 
 from logging.config import fileConfig
 
-from sqlalchemy import pool, create_engine
+from sqlalchemy import create_engine, pool
 
+import models  # noqa: F401  # регистрирует ORM-таблицы в Base.metadata
 from alembic import context
-
 from config import DATABASE_URL
 from database import Base
-from models import *
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -11,15 +11,14 @@
 DataMatrix не меняется. Всё локально, без сети и принтера.
 """
 
-import io
 import re
+from datetime import date
 
 from PIL import Image
 from pylibdmtx.pylibdmtx import decode as dmtx_decode
 
 from helpers.printers import substitute_placeholders
 from services.print_queue import rasterize_datamatrix
-from datetime import date
 
 # Реальный шаблон из БД («Печать DM»): ^FO с пробелом и «странным» \, перед ^FD.
 TEMPLATE = (
@@ -124,6 +123,7 @@ def test_uip_template_raster_has_single_fnc1_and_keeps_gs_data():
 def test_uip_template_is_rasterized_too():
     """UIP-шаблоны (цифровой ^BX) также печатаются растром — без ^BX."""
     from types import SimpleNamespace
+
     from helpers.printers import build_product_zpl
 
     uip_zpl = (

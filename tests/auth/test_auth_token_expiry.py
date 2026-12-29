@@ -9,8 +9,8 @@ from datetime import timedelta
 
 from jose import jwt
 
-from security import ALGORITHM, SECRET_KEY, create_access_token
 import security
+from security import ALGORITHM, SECRET_KEY, create_access_token
 
 
 def _payload(token: str) -> dict:

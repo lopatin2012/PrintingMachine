@@ -3,20 +3,19 @@
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Form, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
-from database import get_db
+from auth_utils import get_password_hash
 from crud.role import RoleCRUD
 from crud.user import UserCRUD
+from database import get_db
+from models import Role, User
 from schemas import UserCreate, UserUpdate
-from models import User, Role
-
+from security import get_current_admin
 from templates_config import templates
-from security import get_current_user, get_current_admin
-from auth_utils import get_password_hash
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/users', tags=['users'])  # Префикс /users
@@ -143,7 +142,7 @@ async def user_create(
         role_id=role_id,
         is_active=is_active
     )
-    user = await user_crud.create(db, user_data)
+    await user_crud.create(db, user_data)
 
     logger.info(f'Пользователь "{login}" создан администратором {current_user.login}')
 
@@ -265,7 +264,7 @@ async def user_update(
 
     # Создание схемы обновления
     user_data = UserUpdate(**update_data)
-    updated = await user_crud.update(db, user_id, user_data)
+    await user_crud.update(db, user_id, user_data)
 
     action = "обновлён" if not hashed_password else "обновлён с изменением пароля"
     logger.info(f'Пользователь "{user.login}" {action} администратором {current_user.login}')
@@ -300,7 +299,7 @@ async def user_deactivate(
 
     # Деактивация
     user_data = UserUpdate(is_active=False)
-    updated = await user_crud.update(db, user_id, user_data)
+    await user_crud.update(db, user_id, user_data)
 
     logger.info(f'Пользователь "{user.login}" деактивирован администратором {current_user.login}')
 
@@ -327,7 +326,7 @@ async def user_activate(
 
     # Активация
     user_data = UserUpdate(is_active=True)
-    updated = await user_crud.update(db, user_id, user_data)
+    await user_crud.update(db, user_id, user_data)
 
     logger.info(f'Пользователь "{user.login}" активирован администратором {current_user.login}')
 

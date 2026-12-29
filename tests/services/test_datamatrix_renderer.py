@@ -6,15 +6,12 @@
 ZPL-графику ``^GF`` для подмены ``^BX`` в превью.
 """
 
-import io
 
 import pytest
-from PIL import Image
 from pylibdmtx.pylibdmtx import decode as dmtx_decode
 
 from services.datamatrix_renderer import (
     DataMatrixEncodeError,
-    DEFAULT_QUIET_ZONE,
     datamatrix_to_zpl_gfa,
     encode_datamatrix,
     is_gs1_data,

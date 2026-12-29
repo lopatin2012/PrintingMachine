@@ -1,21 +1,20 @@
 # routers/workshop.py
 
-from typing import List
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import get_db
 from crud.workshop import WorkshopCRUD
-from schemas import WorkshopCreate, WorkshopUpdate, WorkshopResponse
-from models import User, Workshop
+from database import get_db
+from models import User
+from schemas import WorkshopCreate, WorkshopUpdate
+from security import get_current_admin
 
 # Шаблоны.
 from templates_config import templates
-from security import get_current_user, get_current_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['workshops'])
@@ -70,7 +69,7 @@ async def workshop_create(
 
     # Создаём цех.
     workshop_data = WorkshopCreate(name=name)
-    workshop = await workshop_crud.create(db, workshop_data)
+    await workshop_crud.create(db, workshop_data)
 
     logger.info(f'Цех "{name}" создан пользователем {current_user.login}')
 
@@ -111,7 +110,7 @@ async def workshop_update(
         )
 
     workshop_data = WorkshopUpdate(name=name)
-    updated = await workshop_crud.update(db, workshop_id, workshop_data)
+    await workshop_crud.update(db, workshop_id, workshop_data)
 
     logger.info(
         f'Цех {workshop_id} был обновлён пользователем {current_user.login}.'

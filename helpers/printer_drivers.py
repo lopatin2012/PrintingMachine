@@ -26,12 +26,11 @@ from config import (
     printer_dpi,
     tsc_mileage_per_label,
 )
-
 from helpers.printers import (
     _parse_tsc_status,
     _parse_zebra_hs,
     _read_zebra_hs_response,
-    check_printer_status,      # Zebra ~HS
+    check_printer_status,  # Zebra ~HS
     check_printer_status_tsc,  # TSC <ESC>!S / <ESC>!?
     check_tsc_mileage,
     send_printer_command,

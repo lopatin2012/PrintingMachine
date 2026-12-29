@@ -6,9 +6,8 @@
 import json
 from uuid import uuid4
 
-from schemas import CodeTemplateCreate, CodeTemplateUpdate
 from routers.template import build_dm_layout_header
-
+from schemas import CodeTemplateCreate, CodeTemplateUpdate
 
 DM_ZPL = (
     '^XA\n'

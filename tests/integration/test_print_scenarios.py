@@ -17,7 +17,6 @@ from database import init_db
 from services.datamatrix_file import LabelLayout
 from services.print_queue import PrinterQueue
 from services.print_task_payload import serialize_task_payload
-
 from tests.integration.fakes import (
     FakeTscPrinter,
     FakeZebraPrinter,

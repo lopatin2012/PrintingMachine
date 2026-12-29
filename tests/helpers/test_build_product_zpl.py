@@ -12,7 +12,6 @@ from types import SimpleNamespace
 
 from helpers.printers import build_product_zpl
 
-
 ZPL = (
     '^XA\n'
     '^FO20,90^BCN,150,Y,N,N,N^FD'

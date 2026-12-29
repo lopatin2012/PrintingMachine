@@ -2,21 +2,19 @@
 
 import logging
 from uuid import UUID
-from typing import List
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, func
 
-from database import get_db
 from crud.role import RoleCRUD
+from database import get_db
+from models import Role, User
 from schemas import RoleCreate, RoleUpdate
-from models import User, Role
-
+from security import get_current_admin
 from templates_config import templates
-from security import get_current_user, get_current_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['roles'])
@@ -106,7 +104,7 @@ async def role_create(
         is_admin=is_admin,
         is_editor=is_editor
     )
-    role = await role_crud.create(db, role_data)
+    await role_crud.create(db, role_data)
 
     logger.info(f'Роль "{name}" создана пользователем {current_user}')
 
@@ -176,7 +174,7 @@ async def role_update(
         is_admin=is_admin,
         is_editor=is_editor
     )
-    updated = await role_crud.update(db, role_id, role_data)
+    await role_crud.update(db, role_id, role_data)
 
     logger.info(f'Роль "{role.name}" обновлена пользователем {current_user.login}')
 

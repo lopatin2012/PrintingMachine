@@ -1,11 +1,11 @@
 # helpers/printers.py
 
 import asyncio
+import logging
+import re
 import socket
 import time
 from datetime import date, timedelta
-import logging
-import re
 
 from helper import CYRILLIC_CHARS
 from services.datamatrix_renderer import UIP_DM_MARKER

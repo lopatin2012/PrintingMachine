@@ -4,35 +4,46 @@ import asyncio
 import logging
 import subprocess
 import sys
-from datetime import datetime
 from contextlib import asynccontextmanager
+from datetime import datetime
 from functools import lru_cache
 
-from fastapi import FastAPI, Request, status, Depends
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, FileResponse
-
 from starlette.responses import JSONResponse
 
 import models
-from config import ALLOWED_ORIGINS, IS_DEBUG, SERVICE_HOST, SERVICE_PORT
-from helper import BASE_DIR
-from security import get_current_user_optional
 from auth_utils import verify_password
+from config import ALLOWED_ORIGINS, IS_DEBUG, SERVICE_HOST, SERVICE_PORT
 
-# Шаблоны.
-from templates_config import templates
+# База данных.
+from database import engine, get_db, init_db
+from helper import BASE_DIR
 
 # Роутеры.
 from routers import (
-    auth, workshop, line, printer, product, template,
-    workshop_user, user, role, print_job, datamatrix_file
+    auth,
+    datamatrix_file,
+    line,
+    print_job,
+    printer,
+    product,
+    role,
+    template,
+    user,
+    workshop,
+    workshop_user,
 )
-# База данных.
-from database import init_db, engine, get_db
+from security import get_current_user_optional
 
 # Асинхронные сервисы/очереди.
-from services.print_queue import PrinterQueue, PrintTask
+from services.print_queue import PrinterQueue
+
+# Шаблоны.
+from templates_config import templates
 
 # Логирование.
 logging.basicConfig(
@@ -142,9 +153,6 @@ app = FastAPI(
 )
 
 # Middleware.
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-
 # Сжатие HTML/JSON: страницы со списками весят 100–200 КБ, gzip уменьшает их
 # в 5–10 раз. Статика и PNG меньше порога и не сжимаются.
 app.add_middleware(GZipMiddleware, minimum_size=1024)

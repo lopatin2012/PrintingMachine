@@ -22,18 +22,18 @@ from functools import lru_cache
 
 import httpx
 
+from config import CONFIG_BASE_DIR as BASE_DIR
 from config import (
-    CONFIG_BASE_DIR as BASE_DIR,
     LABELARY_TIMEOUT,
     PREVIEW_CACHE_SIZE,
     ZPLR_FONT,
     ZPLR_TEXT_SCALE,
 )
-from services.zpl_pil_renderer import render_zpl_to_png
 from services.datamatrix_renderer import (
     UIP_DM_MARKER,
     replace_datamatrix_with_graphics,
 )
+from services.zpl_pil_renderer import render_zpl_to_png
 
 logger = logging.getLogger(__name__)
 

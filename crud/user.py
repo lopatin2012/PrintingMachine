@@ -1,9 +1,11 @@
 # crud/user.py
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from crud.base import BaseCRUD
 from models import User
 from schemas import UserCreate, UserUpdate
+
 
 class UserCRUD(BaseCRUD[User, UserCreate, UserUpdate]):
     def __init__(self):

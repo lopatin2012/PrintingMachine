@@ -2,11 +2,13 @@
 
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from crud.base import BaseCRUD
 from models import Printer
 from schemas import PrinterCreate, PrinterUpdate
+
 
 class PrinterCRUD(BaseCRUD[Printer, PrinterCreate, PrinterUpdate]):
     def __init__(self):

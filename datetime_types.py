@@ -2,7 +2,8 @@
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from sqlalchemy.types import TypeDecorator, DateTime
+
+from sqlalchemy.types import DateTime, TypeDecorator
 
 moscow_tz = ZoneInfo('Europe/Moscow')
 

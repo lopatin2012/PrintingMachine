@@ -2,8 +2,9 @@
 
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from crud.base import BaseCRUD
 from models import CodeTemplate
 from schemas import CodeTemplateCreate, CodeTemplateUpdate
@@ -20,7 +21,7 @@ class CodeTemplateCRUD(BaseCRUD[CodeTemplate, CodeTemplateCreate, CodeTemplateUp
         result = await db.execute(
             select(self.model).where(
                 self.model.printer_id == printer_id,
-                self.model.is_active == True
+                self.model.is_active.is_(True)
             )
         )
         return result.scalars().all()

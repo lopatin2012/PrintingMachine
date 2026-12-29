@@ -27,9 +27,9 @@ os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 
 import psycopg2
-from alembic import command
 from alembic.config import Config
 
+from alembic import command
 from config import DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER
 
 DB = dict(
@@ -190,7 +190,7 @@ def main() -> int:
         if not has_version:
             # --- 2. БД без alembic_version (дамп / ручное создание) ---
             rev = detect_schema_revision(cur)
-            print(f'Таблицы уже существуют, alembic_version нет.')
+            print('Таблицы уже существуют, alembic_version нет.')
             print(f'По маркерам схемы определена ревизия: {rev}')
             print('Делаю alembic stamp на эту ревизию...')
             command.stamp(ALEMBIC_CFG, rev)
