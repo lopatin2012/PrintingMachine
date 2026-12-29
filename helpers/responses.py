@@ -1,7 +1,7 @@
 # helpers/responses.py
 
-from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi import status
+from fastapi.responses import JSONResponse, RedirectResponse
 
 
 def ajax_or_redirect(

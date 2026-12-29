@@ -1,25 +1,24 @@
 # routers/workshop_user.py
 
 import logging
+from typing import Optional
 from uuid import UUID
-from typing import  Optional
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
-from database import get_db
-from crud.workshop_user import WorkshopUserCRUD
+from crud.line import LineCRUD
 from crud.user import UserCRUD
 from crud.workshop import WorkshopCRUD
-from crud.line import LineCRUD
+from crud.workshop_user import WorkshopUserCRUD
+from database import get_db
+from models import Line, User, Workshop, WorkshopUser
 from schemas import WorkshopUserCreate, WorkshopUserUpdate
-from models import User, WorkshopUser, Workshop, Line
-
+from security import get_current_admin
 from templates_config import templates
-from security import get_current_user, get_current_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['workshop_users'])
@@ -155,7 +154,7 @@ async def workshop_user_create(
         comment=comment.strip() if comment else None,
         is_active=is_active
     )
-    workshop_user = await workshop_user_crud.create(db, workshop_user_data)
+    await workshop_user_crud.create(db, workshop_user_data)
 
     logger.info(
         f'Добавлен доступ: пользователь "{user.login}" → цех "{workshop.name}" '
@@ -254,7 +253,7 @@ async def workshop_user_update(
         comment=comment.strip() if comment else None,
         is_active=is_active
     )
-    updated = await workshop_user_crud.update(db, workshop_user_id, workshop_user_data)
+    await workshop_user_crud.update(db, workshop_user_id, workshop_user_data)
 
     logger.info(
         f'Обновлён доступ: пользователь "{user.login}" → цех "{workshop.name}" '
@@ -283,7 +282,7 @@ async def workshop_user_activate(
         )
 
     workshop_user_data = WorkshopUserUpdate(is_active=True)
-    updated = await workshop_user_crud.update(db, workshop_user_id, workshop_user_data)
+    await workshop_user_crud.update(db, workshop_user_id, workshop_user_data)
 
     logger.info(
         f'Активирован доступ пользователя "{workshop_user.user.login}" '
@@ -313,7 +312,7 @@ async def workshop_user_deactivate(
         )
 
     workshop_user_data = WorkshopUserUpdate(is_active=False)
-    updated = await workshop_user_crud.update(db, workshop_user_id, workshop_user_data)
+    await workshop_user_crud.update(db, workshop_user_id, workshop_user_data)
 
     logger.info(
         f'Деактивирован доступ пользователя "{workshop_user.user.login}" '

@@ -2,37 +2,48 @@
 
 import asyncio
 import logging
-import os
 import subprocess
 import sys
-from datetime import datetime
 from contextlib import asynccontextmanager
+from datetime import datetime
 from functools import lru_cache
 
-from fastapi import FastAPI, Request, status, Depends
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, FileResponse
-
 from starlette.responses import JSONResponse
 
 import models
-from helper import BASE_DIR
-from security import get_current_user_optional
 from auth_utils import verify_password
+from config import ALLOWED_ORIGINS, IS_DEBUG, SERVICE_HOST, SERVICE_PORT
 
-# Шаблоны.
-from templates_config import templates
+# База данных.
+from database import engine, get_db, init_db
+from helper import BASE_DIR
 
 # Роутеры.
 from routers import (
-    auth, workshop, line, printer, product, template,
-    workshop_user, user, role, print_job, datamatrix_file
+    auth,
+    datamatrix_file,
+    line,
+    print_job,
+    printer,
+    product,
+    role,
+    template,
+    user,
+    workshop,
+    workshop_user,
 )
-# База данных.
-from database import init_db, engine, get_db
+from security import get_current_user_optional
 
 # Асинхронные сервисы/очереди.
-from services.print_queue import PrinterQueue, PrintTask
+from services.print_queue import PrinterQueue
+
+# Шаблоны.
+from templates_config import templates
 
 # Логирование.
 logging.basicConfig(
@@ -41,8 +52,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Режим работы.
-IS_DEBUG = os.getenv("DEBUG", "True").lower() == "true"
+# Режим работы/порт/разрешённые домены — из config.py (IS_DEBUG,
+# SERVICE_HOST, SERVICE_PORT, ALLOWED_ORIGINS).
 
 # Очередь печати создаёт отдельный воркер на каждый принтер автоматически при
 # постановке задания (см. services/print_queue.py) — фиксированного числа
@@ -142,21 +153,13 @@ app = FastAPI(
 )
 
 # Middleware.
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-
 # Сжатие HTML/JSON: страницы со списками весят 100–200 КБ, gzip уменьшает их
 # в 5–10 раз. Статика и PNG меньше порога и не сжимаются.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-# Разрешённые домены для CORS (переменная ALLOWED_ORIGINS, через запятую).
+# Разрешённые домены для CORS (config.ALLOWED_ORIGINS, через запятую).
 # По умолчанию список пуст — CORS отключён, работают только same-origin запросы
 # (веб-интерфейс на том же домене CORS не требует).
-ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv('ALLOWED_ORIGINS', '').split(',')
-    if origin.strip()
-]
 
 if ALLOWED_ORIGINS:
     allow_credentials = '*' not in ALLOWED_ORIGINS
@@ -296,8 +299,8 @@ async def internal_exception_handler(request: Request, exc: Exception):
 if __name__ == '__main__':
     import uvicorn
 
-    HOST = os.getenv('SERVICE_HOST', '0.0.0.0')
-    PORT = os.getenv('SERVICE_PORT', 8000)
+    HOST = SERVICE_HOST
+    PORT = SERVICE_PORT
 
     logger.info(f'Запуск сервера на http://{HOST}:{PORT}')
     logger.info(f'Документация: http://{HOST}:{PORT}/api/docs')

@@ -6,27 +6,26 @@ import logging
 import time
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Form, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from crud.line import LineCRUD
-from database import get_db
 from crud.printer import PrinterCRUD
-from schemas import PrinterCreate, PrinterUpdate
-from models import User, Line, Printer, Workshop, PrintJob
+from database import get_db
 from helpers.printer_drivers import get_driver_or_default, get_printer_driver, printer_types
 from helpers.printers import (
     check_printer_status_async,
     clear_printer_queue_async,
     restart_printer_async,
 )
+from models import Line, Printer, PrintJob, User, Workshop
+from schemas import PrinterCreate, PrinterUpdate
+from security import get_current_admin
 
 # Шаблоны.
 from templates_config import templates
-from security import get_current_user, get_current_admin
-
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['printers'])
@@ -174,7 +173,7 @@ async def printer_create(
         buffer_limit=buffer_limit,
         batch_size=batch_size,
     )
-    added = await printer_crud.create(db, printer_data)
+    await printer_crud.create(db, printer_data)
 
     logger.info(
         f'Принтер "{name}" ({ip_address}:{port_address}, тип: {printer_type}) добавлен на линию "{line.name}" '
@@ -253,7 +252,7 @@ async def printer_update(
     # Валидация порта
     if port_address < 1 or port_address > 65535:
         return RedirectResponse(
-            url=f'/printers?error=Порт должен быть в диапазоне от 1 до 65535',
+            url='/printers?error=Порт должен быть в диапазоне от 1 до 65535',
             status_code=status.HTTP_303_SEE_OTHER
         )
 
@@ -291,7 +290,7 @@ async def printer_update(
         buffer_limit=buffer_limit,
         batch_size=batch_size,
     )
-    updated = await printer_crud.update(db, printer_id, printer_data)
+    await printer_crud.update(db, printer_id, printer_data)
 
     logger.info(
         f'Принтер {printer_id} обновлён пользователем {current_user.login}. '

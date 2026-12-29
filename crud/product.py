@@ -1,10 +1,12 @@
 # crud/product.py
 
-from sqlalchemy.ext.asyncio import  AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from crud.base import BaseCRUD
 from models import Product
 from schemas import ProductCreate, ProductUpdate
+
 
 class ProductCRUD(BaseCRUD[Product, ProductCreate, ProductUpdate]):
     """CRUD для продукта"""

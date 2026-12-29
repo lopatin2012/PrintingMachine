@@ -1,39 +1,36 @@
 # routers/code_template.py
 
+import asyncio
 import json
 import logging
-import asyncio
-from uuid import UUID
 from typing import Optional
+from uuid import UUID
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status, Query
-from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
 
-from database import get_db
 from crud.code_template import CodeTemplateCRUD
-from crud.product import ProductCRUD
 from crud.printer import PrinterCRUD
-from schemas import CodeTemplateCreate, CodeTemplateUpdate, normalize_label_type
-from models import User, CodeTemplate, Product, Printer
-
-from templates_config import templates
-from security import get_current_user, get_current_admin
-
-from services.zpl_renderer import (
-    ZPLRenderError,
-    render_zpl_preview,
-)
-from services.preview_renderer import render_preview_png
-from services.datamatrix_renderer import datamatrix_fields_layout
-
-from helpers.responses import ajax_or_redirect
+from crud.product import ProductCRUD
+from database import get_db
 from helpers.printers import (
     PLACEHOLDER_INFO,
     compute_placeholder_values,
     substitute_placeholders,
 )
+from helpers.responses import ajax_or_redirect
+from models import CodeTemplate, Printer, Product, User
+from schemas import CodeTemplateCreate, CodeTemplateUpdate, normalize_label_type
+from security import get_current_admin, get_current_user
+from services.datamatrix_renderer import datamatrix_fields_layout
+from services.preview_renderer import render_preview_png
+from services.zpl_renderer import (
+    ZPLRenderError,
+    render_zpl_preview,
+)
+from templates_config import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['templates'])
@@ -447,7 +444,7 @@ async def template_activate(
             CodeTemplate.product_id == template.product_id,
             CodeTemplate.printer_id == template.printer_id,
             CodeTemplate.id != template_id,
-            CodeTemplate.is_active == True
+            CodeTemplate.is_active.is_(True)
         )
     )).scalars().all()
 
@@ -457,7 +454,7 @@ async def template_activate(
 
     # Активируем текущий шаблон
     template_data = CodeTemplateUpdate(is_active=True)
-    updated = await template_crud.update(db, template_id, template_data)
+    await template_crud.update(db, template_id, template_data)
 
     logger.info(f'Шаблон "{template.name}" активирован пользователем {current_user.login}')
 
@@ -483,7 +480,7 @@ async def template_deactivate(
         )
 
     template_data = CodeTemplateUpdate(is_active=False)
-    updated = await template_crud.update(db, template_id, template_data)
+    await template_crud.update(db, template_id, template_data)
 
     logger.info(f'Шаблон "{template.name}" деактивирован пользователем {current_user.login}')
 
@@ -890,7 +887,7 @@ async def render_template_preview_local(
             status_code=400,
             detail=f"Ошибка генерации превью: {str(e)}"
         )
-    except Exception as e:
+    except Exception:
         logger.exception("Неожиданная ошибка при рендеринге превью")
         raise HTTPException(
             status_code=500,

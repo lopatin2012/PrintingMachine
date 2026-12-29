@@ -166,7 +166,7 @@ def _encode_gs1(data, *, internal_fnc1: bool = True) -> List[List[int]]:
     обычным символом данных.
     """
     try:
-        from pystrich.datamatrix import DataMatrixEncoder, DataMatrixData, FNC1
+        from pystrich.datamatrix import FNC1, DataMatrixData, DataMatrixEncoder
     except Exception as e:  # pragma: no cover - зависит от окружения
         raise DataMatrixEncodeError(
             f'pystrich недоступен, GS1 DataMatrix не закодировать: {e}'
@@ -391,7 +391,7 @@ def datamatrix_matrix_to_zpl_gfa(
     Возвращает (строка ZPL, ширина в точках, высота в точках). Тихая зона по
     умолчанию нулевая, чтобы размер и позиция совпадали с ``^BX``.
     """
-    rows, cols = len(matrix), len(matrix[0])
+    cols = len(matrix[0])
     module_dots = max(1, int(module_dots))
     quiet_zone = max(0, int(quiet_zone))
 

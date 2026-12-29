@@ -4,6 +4,7 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 from fastapi.templating import Jinja2Templates
+
 from helper import BASE_DIR
 from helpers.printer_drivers import printer_type_label as _driver_type_label
 

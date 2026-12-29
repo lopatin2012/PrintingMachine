@@ -23,32 +23,28 @@ from functools import lru_cache
 import httpx
 
 from config import CONFIG_BASE_DIR as BASE_DIR
-from services.zpl_pil_renderer import render_zpl_to_png
+from config import (
+    LABELARY_TIMEOUT,
+    PREVIEW_CACHE_SIZE,
+    ZPLR_FONT,
+    ZPLR_TEXT_SCALE,
+)
 from services.datamatrix_renderer import (
     UIP_DM_MARKER,
     replace_datamatrix_with_graphics,
 )
+from services.zpl_pil_renderer import render_zpl_to_png
 
 logger = logging.getLogger(__name__)
 
 # Ссылка на внешний рендер-сервис (как исторический Labelary).
 LABELARY_BASE = "https://api.labelary.com/v1/printers/{dpmm}dpmm/labels/{w}x{h}/{index}/"
-# Таймаут Labelary: при недоступности/тормозах быстро уходим на локальный
-# PIL-рендер вместо ожидания десятков секунд.
-LABELARY_TIMEOUT = float(os.getenv("LABELARY_TIMEOUT", "10"))
-# Кеш готовых превью: одинаковый ZPL (тот же шаблон/дата/коробка) не рендерим
-# повторно. Одно превью ~70–270 КБ, 32 записи — несколько мегабайт.
-PREVIEW_CACHE_SIZE = int(os.getenv("PREVIEW_CACHE_SIZE", "32"))
+# LABELARY_TIMEOUT, PREVIEW_CACHE_SIZE, ZPLR_TEXT_SCALE, ZPLR_FONT — из
+# config.py (таймаут, размер кеша, масштаб/шрифт zplr-фолбэка).
 
 # Пути к Node-бриджу zplr (корень проекта).
 ZPLR_NODE_SCRIPT = BASE_DIR / "zplr_preview_server.mjs"
 _ZPLR_NODE_MODULES = BASE_DIR / "node_modules"
-# Масштаб текста для zplr-фолбэка (подобран по эталону Labelary).
-ZPLR_TEXT_SCALE = float(os.getenv("ZPLR_TEXT_SCALE", "0.66"))
-ZPLR_FONT = os.getenv(
-    "ZPLR_FONT",
-    str(BASE_DIR / "static" / "fonts" / "RobotoCondensed-Bold.ttf"),
-)
 
 # Дефолтный размер этикетки (дюймы), если в ZPL нет ^PW/^LL.
 _DEFAULT_W_IN = 4.0

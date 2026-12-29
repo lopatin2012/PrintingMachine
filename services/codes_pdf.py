@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import io
 import logging
-import os
 from typing import List
 
 from PIL import Image
+
+from config import DEFAULT_PRINTER_DPI
+from config import printer_dpi as printer_dpi
 
 logger = logging.getLogger(__name__)
 
@@ -26,25 +28,8 @@ A4_HEIGHT_IN = 11.6929
 # Тихая зона DataMatrix (в модулях) — белое поле вокруг символа.
 DM_QUIET_ZONE = 2
 
+# printer_dpi и DEFAULT_PRINTER_DPI импортированы из config.py.
 # Разрешение принтера по умолчанию (точек на дюйм), как при печати.
-DEFAULT_PRINTER_DPI = 203
-
-
-def printer_dpi(printer_type: str = 'zebra') -> int:
-    """Разрешение принтера (dpi) по его типу.
-
-    Zebra и TSC по умолчанию 203 dpi (8 точек/мм); можно переопределить
-    переменными окружения ``ZEBRA_DPI`` / ``TSC_DPI`` (или общим
-    ``PRINTER_DPI``).
-    """
-    if (printer_type or '').strip().lower() == 'tsc':
-        env_name = 'TSC_DPI'
-    else:
-        env_name = 'ZEBRA_DPI'
-    try:
-        return int(os.getenv(env_name, os.getenv('PRINTER_DPI', str(DEFAULT_PRINTER_DPI))))
-    except (TypeError, ValueError):
-        return DEFAULT_PRINTER_DPI
 
 
 def _render_page(code: str, module_dots: int, dpi: int) -> Image.Image:

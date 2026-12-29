@@ -27,22 +27,22 @@
 JSON-список строк.
 """
 import logging
-import os
 from typing import List
 
 import httpx
 
+from config import (
+    CODES_SERVICE_TIMEOUT,
+    CODES_SERVICE_TOKEN,
+    CODES_SERVICE_URL,
+    DATAMATRIX_SERVICE_TIMEOUT,
+    DATAMATRIX_SERVICE_TOKEN,
+    DATAMATRIX_SERVICE_URL,
+)
+
 logger = logging.getLogger(__name__)
 
-DATAMATRIX_SERVICE_URL = os.getenv('DATAMATRIX_SERVICE_URL', '').strip().rstrip('/')
-DATAMATRIX_SERVICE_TOKEN = os.getenv('DATAMATRIX_SERVICE_TOKEN', '').strip()
-DATAMATRIX_SERVICE_TIMEOUT = float(os.getenv('DATAMATRIX_SERVICE_TIMEOUT', '10'))
-
-# Базовый адрес сервиса кодов по UUID продукта (СУЗ/СУП).
-# По умолчанию — локальный сервис маркировки.
-CODES_SERVICE_URL = os.getenv('CODES_SERVICE_URL', 'http://127.0.0.1:8000').strip().rstrip('/')
-CODES_SERVICE_TOKEN = os.getenv('CODES_SERVICE_TOKEN', DATAMATRIX_SERVICE_TOKEN).strip()
-CODES_SERVICE_TIMEOUT = float(os.getenv('CODES_SERVICE_TIMEOUT', '10'))
+# Адреса/токены/таймауты сервисов кодов — из config.py.
 
 # Путь метода выдачи кодов по UUID продукта.
 CODES_BY_UUID_PATH = '/codes/api/get_codes_for_printer_by_product_uuid/'

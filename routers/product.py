@@ -1,26 +1,24 @@
 # routers/product.py
 
 import logging
+from typing import Optional
 from uuid import UUID
-from typing import List, Optional
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, desc
 from sqlalchemy.orm import selectinload
 
-from database import get_db
 from crud.product import ProductCRUD
-from schemas import ProductCreate, ProductUpdate
-from models import User, Product
+from database import get_db
 
 # Константы
 from helpers.pagination import DEFAULT_PAGE, DEFAULT_PER_PAGE, MAX_PER_PAGE
-
+from models import Product, User
+from schemas import ProductCreate, ProductUpdate
+from security import get_current_admin
 from templates_config import templates
-from security import get_current_user, get_current_admin
-
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['products'])
@@ -285,7 +283,7 @@ async def product_create(
         other_codes_1c=other_codes_1c,
         date_expiration=date_expiration
     )
-    product = await product_crud.create(db, product_data)
+    await product_crud.create(db, product_data)
 
     logger.info(
         f'Продукт "{name}" (артикул: {article},'
@@ -435,7 +433,7 @@ async def product_update(
         other_codes_1c=other_codes_1c,
         date_expiration=date_expiration
     )
-    updated = await product_crud.update(db, product_id, product_data)
+    await product_crud.update(db, product_id, product_data)
 
     logger.info(f'Продукт "{product.name}" обновлён пользователем {current_user.login}')
 

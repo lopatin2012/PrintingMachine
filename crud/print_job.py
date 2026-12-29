@@ -2,8 +2,9 @@
 
 from uuid import UUID
 
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+
 from crud.base import BaseCRUD
 from models import PrintJob
 from schemas import PrintJobCreate, PrintJobUpdate

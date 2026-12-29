@@ -12,7 +12,7 @@ from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from database import DB_HOST, DB_PASSWORD, DB_PORT, DB_USER
-from models import CodeTemplate, Line, PrintJob, Printer, Product, User, Workshop
+from models import CodeTemplate, Line, Printer, PrintJob, Product, User, Workshop
 from services.print_queue import PrintTask
 
 

@@ -9,33 +9,18 @@ from typing import Optional
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Depends, HTTPException, status, Form, Query, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, func
 from sqlalchemy.orm import selectinload
 
-from database import get_db
-from crud.print_job import PrintJobCRUD
-from crud.workshop_user import WorkshopUserCRUD
-from crud.product import ProductCRUD
-from crud.printer import PrinterCRUD
 from crud.code_template import CodeTemplateCRUD
-from schemas import PrintJobCreate, normalize_label_type
-from models import User, Workshop, Line, PrintJob, WorkshopUser, Product, Printer, CodeTemplate
-from services.print_queue import PrintTask
-from services.print_task_payload import serialize_task_payload
-from services.datamatrix_service import (
-    DatamatrixServiceError,
-    fetch_datamatrix_codes,
-    fetch_datamatrix_codes_by_uuid,
-)
-from services.uip_service import (
-    UIPServiceError,
-    build_uip,
-    ensure_uip_active,
-    get_uip_state,
-)
+from crud.print_job import PrintJobCRUD
+from crud.printer import PrinterCRUD
+from crud.product import ProductCRUD
+from crud.workshop_user import WorkshopUserCRUD
+from database import get_db
 from helpers.printer_drivers import printer_type_label
 from helpers.printers import (
     build_product_zpl,
@@ -43,12 +28,25 @@ from helpers.printers import (
     check_printer_status_async,
     printer_unavailable_message,
 )
+from models import CodeTemplate, Line, Printer, PrintJob, Product, User, Workshop, WorkshopUser
+from schemas import PrintJobCreate, normalize_label_type
+from security import get_current_user, get_current_user_optional
 from services.codes_pdf import build_codes_pdf, printer_dpi
 from services.codes_text import build_codes_text
 from services.datamatrix_renderer import module_dots_from_zpl
-
+from services.datamatrix_service import (
+    DatamatrixServiceError,
+    fetch_datamatrix_codes_by_uuid,
+)
+from services.print_queue import PrintTask
+from services.print_task_payload import serialize_task_payload
+from services.uip_service import (
+    UIPServiceError,
+    build_uip,
+    ensure_uip_active,
+    get_uip_state,
+)
 from templates_config import templates
-from security import get_current_user, get_current_user_optional
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['printing'])
@@ -160,7 +158,7 @@ async def printing_page(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -190,7 +188,7 @@ async def printing_page(
         select(Product)
         .options(selectinload(Product.code_templates))
         .join(CodeTemplate, Product.id == CodeTemplate.product_id)
-        .where(CodeTemplate.printer_id.in_(printer_ids), CodeTemplate.is_active == True)
+        .where(CodeTemplate.printer_id.in_(printer_ids), CodeTemplate.is_active.is_(True))
         .order_by(desc(Product.created_at))
         .distinct()
     )
@@ -248,7 +246,7 @@ async def start_printing(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -687,7 +685,7 @@ async def get_active_template_for_product(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -710,7 +708,7 @@ async def get_active_template_for_product(
         .where(
             CodeTemplate.product_id == product_id,
             CodeTemplate.printer_id.in_(printer_ids),
-            CodeTemplate.is_active == True
+            CodeTemplate.is_active.is_(True)
         )
         .limit(1)
     )).scalar_one_or_none()
@@ -743,7 +741,7 @@ async def get_available_printers(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -803,7 +801,7 @@ async def get_printer_availability(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -862,7 +860,7 @@ async def get_templates_for_product(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -893,7 +891,7 @@ async def get_templates_for_product(
         .options(selectinload(CodeTemplate.printer))
         .where(
             CodeTemplate.product_id == product_id,
-            CodeTemplate.is_active == True
+            CodeTemplate.is_active.is_(True)
         )
         .order_by(CodeTemplate.name)
     )
@@ -954,7 +952,7 @@ async def get_uip_status(
             select(CodeTemplate)
             .where(
                 CodeTemplate.product_id == product_id,
-                CodeTemplate.is_active == True,
+                CodeTemplate.is_active.is_(True),
             )
             .order_by(desc(CodeTemplate.created_at))
             .limit(1)
@@ -1014,7 +1012,7 @@ async def _load_codes_for_download(
     workshop_access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == current_user.id,
-            WorkshopUser.is_active == True,
+            WorkshopUser.is_active.is_(True),
         )
     )
     user_workshops = workshop_access.scalars().all()
@@ -1058,7 +1056,7 @@ async def _load_codes_for_download(
             .options(selectinload(CodeTemplate.printer))
             .where(
                 CodeTemplate.product_id == product_id,
-                CodeTemplate.is_active == True,
+                CodeTemplate.is_active.is_(True),
                 CodeTemplate.printer_id.in_(accessible_printer_ids),
             )
             .order_by(desc(CodeTemplate.created_at))
@@ -1275,13 +1273,13 @@ async def _build_zpl_response(
         template_query = select(CodeTemplate).where(
             CodeTemplate.id == template_id,
             CodeTemplate.product_id == product.id,
-            CodeTemplate.is_active == True,
+            CodeTemplate.is_active.is_(True),
             CodeTemplate.label_type == label_type,
         )
     else:
         template_query = select(CodeTemplate).where(
             CodeTemplate.product_id == product.id,
-            CodeTemplate.is_active == True,
+            CodeTemplate.is_active.is_(True),
             CodeTemplate.label_type == label_type,
         )
         if printer_id:
@@ -1370,7 +1368,7 @@ async def get_templates_by_gtin(
         .options(selectinload(CodeTemplate.printer))
         .where(
             CodeTemplate.product_id == product.id,
-            CodeTemplate.is_active == True,
+            CodeTemplate.is_active.is_(True),
             CodeTemplate.label_type == normalized_type,
         )
         .order_by(desc(CodeTemplate.created_at), CodeTemplate.name)

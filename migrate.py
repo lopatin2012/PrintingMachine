@@ -27,18 +27,17 @@ os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 
 import psycopg2
-from dotenv import load_dotenv
-from alembic import command
 from alembic.config import Config
 
-load_dotenv(ROOT / '.env')
+from alembic import command
+from config import DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER
 
 DB = dict(
-    user=os.getenv('DB_USER', 'postgres'),
-    password=os.getenv('DB_PASSWORD', ''),
-    host=os.getenv('DB_HOST', 'localhost'),
-    port=os.getenv('DB_PORT', '5432'),
-    dbname=os.getenv('DB_NAME', 'database'),
+    user=DB_USER,
+    password=DB_PASSWORD,
+    host=DB_HOST,
+    port=DB_PORT,
+    dbname=DB_NAME,
 )
 
 ALEMBIC_CFG = Config(str(ROOT / 'alembic.ini'))
@@ -191,7 +190,7 @@ def main() -> int:
         if not has_version:
             # --- 2. БД без alembic_version (дамп / ручное создание) ---
             rev = detect_schema_revision(cur)
-            print(f'Таблицы уже существуют, alembic_version нет.')
+            print('Таблицы уже существуют, alembic_version нет.')
             print(f'По маркерам схемы определена ревизия: {rev}')
             print('Делаю alembic stamp на эту ревизию...')
             command.stamp(ALEMBIC_CFG, rev)

@@ -1,10 +1,12 @@
 # crud/role.py
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from crud.base import BaseCRUD
 from models import Role
 from schemas import RoleCreate, RoleUpdate
+
 
 class RoleCRUD(BaseCRUD[Role, RoleCreate, RoleUpdate]):
     """CRUD ролей"""

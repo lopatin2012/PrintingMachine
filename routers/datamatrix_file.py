@@ -56,7 +56,7 @@ async def _accessible_printers(db: AsyncSession, user: User) -> List[Printer]:
     access = await db.execute(
         select(WorkshopUser).where(
             WorkshopUser.user_id == user.id,
-            WorkshopUser.is_active == True
+            WorkshopUser.is_active.is_(True)
         )
     )
     bindings = access.scalars().all()

@@ -2,15 +2,12 @@
 
 from logging.config import fileConfig
 
-import os
-from dotenv import load_dotenv
+from sqlalchemy import create_engine, pool
 
-from sqlalchemy import pool, engine_from_config, create_engine
-
+import models  # noqa: F401  # регистрирует ORM-таблицы в Base.metadata
 from alembic import context
-
+from config import DATABASE_URL
 from database import Base
-from models import *
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -29,21 +26,11 @@ target_metadata = Base.metadata
 
 
 def _get_database_url() -> str:
-    """URL базы данных из .env — та же БД, что использует приложение.
+    """URL базы данных из config.py — та же БД, что использует приложение.
 
     Alembic работает с синхронным драйвером, поэтому asyncpg заменяем на psycopg2.
     """
-    load_dotenv()
-    env_url = os.getenv('DATABASE_URL')
-    if env_url:
-        return env_url.replace('+asyncpg', '+psycopg2')
-
-    user = os.getenv('DB_USER', 'postgres')
-    password = os.getenv('DB_PASSWORD', '')
-    host = os.getenv('DB_HOST', 'localhost')
-    port = os.getenv('DB_PORT', '5432')
-    dbname = os.getenv('DB_NAME', 'database')
-    return f'postgresql+psycopg2://{user}:{password}@{host}:{port}/{dbname}'
+    return DATABASE_URL.replace('+asyncpg', '+psycopg2')
 
 
 # other values from the config, defined by the needs of env.py,

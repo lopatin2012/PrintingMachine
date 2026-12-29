@@ -1,18 +1,16 @@
 # routers/auth.py
 
-from fastapi import APIRouter, Request, Form, Depends, status
+from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import get_db
-from models import User, Role
 from auth_utils import get_password_hash, verify_password
-
 from crud.user import UserCRUD
-
+from database import get_db
+from models import Role, User
+from security import COOKIE_MAX_AGE, create_access_token, get_current_admin
 from templates_config import templates
-from security import create_access_token, get_current_admin, COOKIE_MAX_AGE
 
 router = APIRouter()
 user_crud = UserCRUD()

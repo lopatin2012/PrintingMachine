@@ -3,19 +3,18 @@
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import get_db
 from crud.line import LineCRUD
 from crud.workshop import WorkshopCRUD
+from database import get_db
+from models import Line, User, Workshop
 from schemas import LineCreate, LineUpdate
-from models import User, Line, Workshop
-
+from security import get_current_admin
 from templates_config import templates
-from security import get_current_user, get_current_admin
 
 logging = logging
 
@@ -98,7 +97,7 @@ async def line_create(
 
     # Создать линию.
     line_data = LineCreate(name=name, workshop_id=workshop_id)
-    line = await line_crud.create(db, line_data)
+    await line_crud.create(db, line_data)
 
     return RedirectResponse(
         url=f'/lines?success=Линия "{name}" успешно добавлена',
@@ -154,7 +153,7 @@ async def line_update(
 
     # Обновление
     line_data = LineUpdate(name=name, workshop_id=workshop_id)
-    updated = await line_crud.update(db, line_id, line_data)
+    await line_crud.update(db, line_id, line_data)
 
     logger.info(
         f'Линия {line_id} была обновлена пользователем {current_user}. '

@@ -1,23 +1,33 @@
 # services/print_queue.py
 import asyncio
 import logging
-import os
 import socket
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import AsyncGenerator, Callable, Optional
 from uuid import UUID
-from typing import Callable, AsyncGenerator, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import (
+    TSC_CLEAR_SETTLE,
+    TSC_MILEAGE_POLL,
+    TSC_MILEAGE_TIMEOUT,
+    TSC_SEND_TIMEOUT,
+)
 from helpers.printer_drivers import get_driver_or_default
 from helpers.printers import (
-    check_printer_status_async, check_printer_status_on_socket,
-    clear_printer_queue_async, recover_partial_format_async,
-    replace_cyrillic_in_zpl, substitute_placeholders, send_zpl_safely)
-from services.datamatrix_renderer import replace_datamatrix_with_graphics
+    check_printer_status_async,
+    check_printer_status_on_socket,
+    clear_printer_queue_async,
+    recover_partial_format_async,
+    replace_cyrillic_in_zpl,
+    send_zpl_safely,
+    substitute_placeholders,
+)
+from models import PrintJob
 from services.datamatrix_file import (
     CodesFileError,
     LabelLayout,
@@ -25,7 +35,7 @@ from services.datamatrix_file import (
     build_label_zpl,
     find_unencodable_code,
 )
-from models import PrintJob
+from services.datamatrix_renderer import replace_datamatrix_with_graphics
 from services.print_task_payload import (
     TaskPayloadError,
     deserialize_task_payload,
@@ -90,15 +100,14 @@ BUFFER_WAIT_MAX_SECONDS = 60
 # принтера отправка большого ^GFA могла оборваться посреди формата, оставляя
 # в принтере partial format и пустой/сдвинутый стикер. 15с не влияет на
 # нормальную печать, но даёт запас на досылку под backpressure.
-TSC_SEND_TIMEOUT = float(os.getenv('TSC_SEND_TIMEOUT', '15.0'))  # таймаут отправки, сек
-TSC_MILEAGE_TIMEOUT = float(os.getenv('TSC_MILEAGE_TIMEOUT', '2.0'))  # запрос пробега, сек
-TSC_MILEAGE_POLL = float(os.getenv('TSC_MILEAGE_POLL', '0.5'))   # опрос пробега при ожидании, сек
+# TSC_SEND_TIMEOUT / TSC_MILEAGE_TIMEOUT / TSC_MILEAGE_POLL /
+# TSC_CLEAR_SETTLE — из config.py.
 # Предупреждение, если печать не идёт дольше (и TSC-гейт по пробегу,
 # и ZPL-гейт по форматам в буфере).
 PRINT_STALL_WARN_SECONDS = 60
 # Пауза после очистки очереди перед запросом базового пробега: принтеру нужно
-# время обработать <ESC>!.; слишком малая пауза (0.3с) давала сбои — 1с надёжно.
-TSC_CLEAR_SETTLE = float(os.getenv('TSC_CLEAR_SETTLE', '1.0'))
+# время обработать <ESC>!.; слишком малая пауза (0.3с) давала сбои — 1с надёжно
+# (TSC_CLEAR_SETTLE в config.py).
 
 # Длина этикетки в дюймах для контроля очереди по пробегу вычисляет драйвер
 # TSC (TscDriver.label_length_inches: ^LL + TSC_DPI / TSC_MILEAGE_PER_LABEL).

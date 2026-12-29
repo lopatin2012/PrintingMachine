@@ -1,11 +1,12 @@
 # schemas.py
 import ipaddress
+from datetime import date, datetime
+from typing import Optional
 from uuid import UUID
-from datetime import date
 
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
-from datetime import datetime
+
+from helpers.printer_drivers import get_printer_driver, printer_types
 
 # ---------- Цех ----------
 
@@ -66,8 +67,6 @@ class LineResponse(LineInDBBase):
 # ---------- Принтер ----------
 # Список поддерживаемых типов формируется из реестра драйверов
 # (helpers/printer_drivers.py) — новый драйвер автоматически попадает сюда.
-from helpers.printer_drivers import get_printer_driver, printer_types
-
 PRINTER_TYPES = tuple(t['key'] for t in printer_types())
 
 class PrinterBase(BaseModel):

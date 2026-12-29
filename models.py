@@ -1,14 +1,22 @@
 import uuid
 
 from sqlalchemy import (
-    Column, Integer, String, Date, Text, DateTime, func, ForeignKey, Boolean,
-    UniqueConstraint, Index, LargeBinary
+    Boolean,
+    Column,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from database import Base
-
 from datetime_types import MoscowDateTime
 
 

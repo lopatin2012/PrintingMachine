@@ -1,36 +1,25 @@
 # database.py
 
-import os
 import logging
 
 from sqlalchemy import select
-from sqlalchemy.ext.declarative import  declarative_base
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.declarative import declarative_base
 
 from auth_utils import get_password_hash
-
-from dotenv import load_dotenv
-
-# Импорт переменных.
-dotenv_path = os.path.join(os.path.dirname(__file__), '.env')
-if os.path.exists(dotenv_path):
-    load_dotenv(dotenv_path=dotenv_path)
+from config import ADMIN_EMAIL as ADMIN_EMAIL
+from config import ADMIN_LOGIN as ADMIN_LOGIN
+from config import ADMIN_PASSWORD as ADMIN_PASSWORD
+from config import DATABASE_URL as DATABASE_URL
+from config import DB_HOST as DB_HOST
+from config import DB_NAME as DB_NAME
+from config import DB_PASSWORD as DB_PASSWORD
+from config import DB_PORT as DB_PORT
+from config import DB_USER as DB_USER
 
 logger = logging.getLogger(__name__)
 
-# Загрузка данных из .env.
-DB_USER = os.getenv('DB_USER', 'postgres')
-DB_PASSWORD = os.getenv('DB_PASSWORD', '')
-DB_HOST = os.getenv('DB_HOST', 'localhost')
-DB_PORT = os.getenv('DB_PORT', '5432')
-DB_NAME = os.getenv('DB_NAME', 'database')
-
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    f"postgresql+asyncpg://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-)
-
-
+# Имена оставлены для обратной совместимости (значения — из config.py).
 engine = create_async_engine(DATABASE_URL)
 
 AsyncSessionLocal = async_sessionmaker(
@@ -78,9 +67,9 @@ async def init_db(_engine):
                 else:
                     created_roles[role_data['name']] = existing_role
 
-            admin_login = os.getenv('ADMIN_LOGIN', 'admin')
-            admin_password = os.getenv('ADMIN_PASSWORD', 'admin')
-            admin_email = os.getenv('ADMIN_EMAIL', 'admin@example.ru')
+            admin_login = ADMIN_LOGIN
+            admin_password = ADMIN_PASSWORD
+            admin_email = ADMIN_EMAIL
 
             result = await session.execute(
                 select(User).where(User.login == admin_login)

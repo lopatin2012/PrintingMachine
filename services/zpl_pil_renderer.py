@@ -39,16 +39,16 @@ try:
     import distutils.version  # noqa: F401
 except ImportError:  # Python >= 3.12
     try:
-        from setuptools import _distutils
         import setuptools._distutils.version as _distutils_version
+        from setuptools import _distutils
 
         sys.modules.setdefault('distutils', _distutils)
         sys.modules.setdefault('distutils.version', _distutils_version)
     except Exception:  # pragma: no cover - без setuptools DataMatrix не рендерится
         logger.warning('setuptools недоступен — DataMatrix будет плейсхолдером')
 
-from barcode.codex import Code128, Gs1_128  # noqa: E402
 from barcode.charsets import code128 as _code128  # noqa: E402
+from barcode.codex import Code128, Gs1_128  # noqa: E402
 
 try:  # pragma: no cover - наличие pylibdmtx проверяется один раз
     from pylibdmtx.pylibdmtx import encode as _dmtx_encode
