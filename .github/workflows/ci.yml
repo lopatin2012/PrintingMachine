@@ -66,12 +66,32 @@ jobs:
       - name: Unit tests
         run: python -m pytest -q
 
-      # Важно: историческая цепочка alembic с пустой БД не проходит
-      # (ранние ревизии рассчитаны на уже существовавшие таблицы), поэтому
-      # реальный путь старта — migrate.py: на пустой БД он создаёт схему
-      # через init_db() и ставит stamp head.
+      # Историческая цепочка ревизий должна проходить с пустой БД целиком.
+      - name: Migrations on clean database (alembic upgrade head)
+        run: |
+          python -m alembic upgrade head
+          python -m alembic current | grep "(head)"
+
+      # Второй путь старта: migrate.py на пустой БД создаёт схему через
+      # init_db() и ставит stamp head (так поднимается сервис в lifespan).
       - name: Migrations on clean database (migrate.py)
         run: |
+          python - <<'PY'
+          import os
+          import psycopg2
+
+          conn = psycopg2.connect(
+              dbname=os.environ["DB_NAME"],
+              user=os.environ["DB_USER"],
+              password=os.environ["DB_PASSWORD"],
+              host=os.environ["DB_HOST"],
+              port=os.environ["DB_PORT"],
+          )
+          conn.autocommit = True
+          with conn.cursor() as cur:
+              cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+          conn.close()
+          PY
           python migrate.py
           python -m alembic current | grep "(head)"
 
