@@ -2989,6 +2989,10 @@ header .header-content {
     background: #f7f9fd;
 }
 
+.print-form-card .quantity-row .form-group {
+    max-width: 220px;
+}
+
 .print-form-card .compact-boxes {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
     gap: 8px;

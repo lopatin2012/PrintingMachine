@@ -14,6 +14,7 @@ from helpers.printers import (
     UIP_GS,
     build_uip_codes,
     compute_placeholder_values,
+    get_template_field_requirements,
     substitute_placeholders,
 )
 
@@ -203,3 +204,39 @@ def test_build_uip_codes_empty_returns_empty_list():
 def test_datamatrix_value_passed_through():
     values = compute_placeholder_values(ALL_TEMPLATE, **_kwargs())
     assert values['{datamatrix}'] == DATAMATRIX
+
+
+def test_template_requirements_static_template():
+    req = get_template_field_requirements('^XA^FDстатичный текст^FS^XZ')
+    assert req == {'batch': False, 'marking_date': False, 'box_number': False, 'expiration': False}
+
+
+def test_template_requirements_batch_only():
+    req = get_template_field_requirements('^FD{batch_number}^FS')
+    assert req == {'batch': True, 'marking_date': False, 'box_number': False, 'expiration': False}
+
+
+def test_template_requirements_marking_date_and_expiration():
+    req = get_template_field_requirements('^FD{marking_date_str} {expiration_date_str}^FS')
+    assert req == {'batch': False, 'marking_date': True, 'box_number': False, 'expiration': True}
+
+
+def test_template_requirements_gs1_batch_is_marking_date():
+    req = get_template_field_requirements('^FD{gs1_128_batch}^FS')
+    assert req == {'batch': False, 'marking_date': True, 'box_number': False, 'expiration': False}
+
+
+def test_template_requirements_box_number_and_uip():
+    assert get_template_field_requirements('^FD{current_box}^FS')['box_number'] is True
+    uip = get_template_field_requirements('^FD{UIP}^FS')
+    assert uip == {'batch': False, 'marking_date': True, 'box_number': True, 'expiration': False}
+
+
+def test_template_requirements_uip_batch_depends_on_flag():
+    code = '^FD{uip_batch} {uip_marking_date}^FS'
+    enabled = get_template_field_requirements(code, uip_include_batch=True)
+    disabled = get_template_field_requirements(code, uip_include_batch=False)
+    assert enabled['batch'] is True
+    assert disabled['batch'] is False
+    assert enabled['marking_date'] is True
+    assert disabled['marking_date'] is True

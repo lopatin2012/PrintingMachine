@@ -24,6 +24,7 @@ from helpers.printers import (
     build_product_zpl,
     build_uip_codes,
     check_printer_status_async,
+    get_template_field_requirements,
     printer_unavailable_message,
 )
 from models import CodeTemplate, Line, Printer, PrintJob, Product, User, Workshop, WorkshopUser
@@ -82,6 +83,20 @@ def ensure_codes_amount(
     if hint:
         message = f'{message}. {hint}'
     raise HTTPException(status_code=400, detail=message)
+
+
+def _template_field_flags(template: CodeTemplate) -> dict[str, bool]:
+    """Флаги необходимости полей формы печати по плейсхолдерам шаблона."""
+    requirements = get_template_field_requirements(
+        template.print_code or '',
+        uip_include_batch=bool(template.uip_include_batch),
+    )
+    return {
+        'needs_batch': requirements['batch'],
+        'needs_marking_date': requirements['marking_date'],
+        'needs_box_number': requirements['box_number'],
+        'needs_expiration': requirements['expiration'],
+    }
 
 
 # Коды DataMatrix: одна выдача и на .txt, и на печать.
@@ -162,10 +177,11 @@ async def start_printing(
     product_id: UUID = Form(...),
     template_id: UUID = Form(...),
     printer_id: UUID = Form(...),
-    batch_number: str = Form(...),
-    marking_date: date = Form(...),
-    first_box: int = Form(...),
-    last_box: int = Form(...),
+    batch_number: str = Form(''),
+    marking_date: Optional[date] = Form(None),
+    first_box: Optional[int] = Form(None),
+    last_box: Optional[int] = Form(None),
+    quantity: Optional[int] = Form(None),
     gtin: str = Form(''),
     gtin_unit: str = Form(''),
     article: str = Form(''),
@@ -174,9 +190,6 @@ async def start_printing(
     current_user: User = Depends(get_current_user),
 ):
     """Запуск реальной печати этикеток."""
-    if first_box > last_box:
-        raise HTTPException(status_code=400, detail="Номер первой коробки не может быть больше последней")
-
     product = await product_crud.get(db, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Продукт не найден")
@@ -217,6 +230,43 @@ async def start_printing(
         raise HTTPException(status_code=400, detail="Выбранный шаблон не активен")
     if template.product_id != product_id:
         raise HTTPException(status_code=400, detail="Шаблон не принадлежит выбранному продукту")
+
+    requirements = get_template_field_requirements(
+        template.print_code or '',
+        uip_include_batch=bool(template.uip_include_batch),
+    )
+
+    batch_number = batch_number.strip()
+    if requirements['batch'] and not batch_number:
+        raise HTTPException(status_code=400, detail='Укажите номер партии')
+    if not batch_number:
+        batch_number = '—'
+
+    if marking_date is None:
+        if requirements['marking_date']:
+            raise HTTPException(status_code=400, detail='Укажите дату маркировки')
+        marking_date = date.today()
+
+    if requirements['box_number']:
+        if first_box is None or last_box is None:
+            raise HTTPException(status_code=400, detail='Укажите первую и последнюю коробку')
+        if first_box <= 0 or last_box <= 0:
+            raise HTTPException(status_code=400, detail='Номера коробок должны быть больше 0')
+        if first_box > last_box:
+            raise HTTPException(status_code=400, detail='Номер первой коробки не может быть больше последней')
+    else:
+        if quantity is not None:
+            if quantity <= 0:
+                raise HTTPException(status_code=400, detail='Количество для печати должно быть больше 0')
+            first_box = 1
+            last_box = quantity
+        elif first_box is not None and last_box is not None:
+            if first_box <= 0 or last_box <= 0:
+                raise HTTPException(status_code=400, detail='Номера коробок должны быть больше 0')
+            if first_box > last_box:
+                raise HTTPException(status_code=400, detail='Номер первой коробки не может быть больше последней')
+        else:
+            raise HTTPException(status_code=400, detail='Укажите количество для печати')
 
     expiration_date = marking_date + timedelta(days=product.date_expiration)
     boxes_count = last_box - first_box + 1
@@ -643,6 +693,7 @@ async def get_active_template_for_product(
             "print_code": template.print_code,
             "uip_include_batch": bool(template.uip_include_batch),
             "is_print_gtin_unit": bool(template.is_print_gtin_unit),
+            **_template_field_flags(template),
         }
     }
 
@@ -805,6 +856,7 @@ async def get_templates_for_product(
                 "print_code": t.print_code,
                 "uip_include_batch": bool(t.uip_include_batch),
                 "is_print_gtin_unit": bool(t.is_print_gtin_unit),
+                **_template_field_flags(t),
             }
             for t in templates
         ]
