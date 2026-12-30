@@ -2993,6 +2993,16 @@ header .header-content {
     max-width: 220px;
 }
 
+.print-form-card .template-data-warning {
+    padding: 6px 9px;
+    border: 1px solid #f0c36d;
+    border-radius: 8px;
+    background: #fff8e1;
+    color: #7a5600;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
 .print-form-card .compact-boxes {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
     gap: 8px;

@@ -357,6 +357,22 @@ def get_template_field_requirements(print_code: str, *, uip_include_batch: bool 
     }
 
 
+def get_template_product_requirements(print_code: str) -> dict[str, bool]:
+    """Определить, какие поля продукта нужны для плейсхолдеров шаблона.
+
+    Возвращает словарь:
+    - ``external_uuid`` — нужен UUID внешнего сервиса кодов (``{datamatrix}``);
+    - ``gtin_unit`` — нужен GTIN единицы продукции (``{UIP}``, ``{uip_gtin}``);
+    - ``article`` — нужен артикул продукта (``{UIP}``, ``{uip_article}``).
+    """
+    code = print_code or ''
+    return {
+        'external_uuid': '{datamatrix}' in code,
+        'gtin_unit': '{UIP}' in code or '{uip_gtin}' in code,
+        'article': '{UIP}' in code or '{uip_article}' in code,
+    }
+
+
 def compute_placeholder_values(
     zpl_code: str,
     *,

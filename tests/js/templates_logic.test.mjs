@@ -151,6 +151,53 @@ test('print_jobs.html: при шаблоне без номера коробки 
     assert.equal(range.quantityMode, true);
 });
 
+test('print_jobs.html: detectTemplateProductRequirements проверяет поля продукта', () => {
+    const ctx = evalTemplateFunctions('print_jobs.html', ['detectTemplateProductRequirements']);
+    const req = (code) => ({ ...ctx.detectTemplateProductRequirements(code) });
+
+    assert.deepEqual(req('^FD{datamatrix}^FS'), {
+        external_uuid: true, gtin_unit: false, article: false,
+    });
+    assert.deepEqual(req('^FD{UIP}^FS'), {
+        external_uuid: false, gtin_unit: true, article: true,
+    });
+    assert.deepEqual(req('^FD{uip_gtin} {uip_article}^FS'), {
+        external_uuid: false, gtin_unit: true, article: true,
+    });
+    assert.deepEqual(req('^FDстатичный текст^FS'), {
+        external_uuid: false, gtin_unit: false, article: false,
+    });
+});
+
+test('print_jobs.html: незаполненные поля продукта определяются для шаблона', () => {
+    const document = new FakeDocument();
+    const templateSelect = document.add('templateSelect', 'select');
+    templateSelect.options = [{ value: 't1', dataset: { printCode: '^FD{datamatrix}^FS' } }];
+    templateSelect.selectedIndex = 0;
+    templateSelect.value = 't1';
+    const externalUuid = document.add('selectedExternalUuid', 'input');
+    const gtinUnit = document.add('selectedGtinUnit', 'input');
+    const article = document.add('selectedArticle', 'input');
+    externalUuid.value = '';
+    gtinUnit.value = '';
+    article.value = 'ART-1';
+
+    const ctx = evalTemplateFunctions('print_jobs.html', [
+        'detectTemplateProductRequirements',
+        'getSelectedTemplateProductRequirements',
+        'getTemplateProductIssues',
+    ], { document });
+    let issues = ctx.getTemplateProductIssues();
+    assert.ok(issues.some((item) => item.includes('UUID внешнего сервиса кодов')));
+    assert.ok(!issues.some((item) => item.includes('GTIN единицы продукции')));
+
+    externalUuid.value = 'uuid-1';
+    templateSelect.options = [{ value: 't1', dataset: { printCode: '^FD{UIP}^FS' } }];
+    issues = ctx.getTemplateProductIssues();
+    assert.ok(issues.some((item) => item.includes('GTIN единицы продукции')));
+    assert.ok(!issues.some((item) => item.includes('UUID внешнего сервиса кодов')));
+});
+
 test('print_jobs.html: скрываются поля, не нужные шаблону', () => {
     const document = new FakeDocument();
     const templateSelect = document.add('templateSelect', 'select');

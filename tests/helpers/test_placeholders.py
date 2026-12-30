@@ -15,6 +15,7 @@ from helpers.printers import (
     build_uip_codes,
     compute_placeholder_values,
     get_template_field_requirements,
+    get_template_product_requirements,
     substitute_placeholders,
 )
 
@@ -240,3 +241,20 @@ def test_template_requirements_uip_batch_depends_on_flag():
     assert disabled['batch'] is False
     assert enabled['marking_date'] is True
     assert disabled['marking_date'] is True
+
+
+def test_template_product_requirements_datamatrix():
+    req = get_template_product_requirements('^FD{datamatrix}^FS')
+    assert req == {'external_uuid': True, 'gtin_unit': False, 'article': False}
+
+
+def test_template_product_requirements_uip():
+    req = get_template_product_requirements('^FD{UIP}^FS')
+    assert req == {'external_uuid': False, 'gtin_unit': True, 'article': True}
+    req = get_template_product_requirements('^FD{uip_gtin} {uip_article} {uip_batch}^FS')
+    assert req == {'external_uuid': False, 'gtin_unit': True, 'article': True}
+
+
+def test_template_product_requirements_static():
+    req = get_template_product_requirements('^XA^FDтекст^FS^XZ')
+    assert req == {'external_uuid': False, 'gtin_unit': False, 'article': False}

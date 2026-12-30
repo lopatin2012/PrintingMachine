@@ -25,6 +25,7 @@ from helpers.printers import (
     build_uip_codes,
     check_printer_status_async,
     get_template_field_requirements,
+    get_template_product_requirements,
     printer_unavailable_message,
 )
 from models import CodeTemplate, Line, Printer, PrintJob, Product, User, Workshop, WorkshopUser
@@ -91,11 +92,15 @@ def _template_field_flags(template: CodeTemplate) -> dict[str, bool]:
         template.print_code or '',
         uip_include_batch=bool(template.uip_include_batch),
     )
+    product_requirements = get_template_product_requirements(template.print_code or '')
     return {
         'needs_batch': requirements['batch'],
         'needs_marking_date': requirements['marking_date'],
         'needs_box_number': requirements['box_number'],
         'needs_expiration': requirements['expiration'],
+        'needs_external_uuid': product_requirements['external_uuid'],
+        'needs_gtin_unit': product_requirements['gtin_unit'],
+        'needs_article': product_requirements['article'],
     }
 
 
@@ -235,6 +240,26 @@ async def start_printing(
         template.print_code or '',
         uip_include_batch=bool(template.uip_include_batch),
     )
+    product_requirements = get_template_product_requirements(template.print_code or '')
+
+    missing_product_fields = []
+    if product_requirements['external_uuid'] and not (product.external_uuid or '').strip():
+        missing_product_fields.append('UUID внешнего сервиса кодов (для DataMatrix)')
+    if product_requirements['gtin_unit'] and not (product.gtin_unit or '').strip():
+        missing_product_fields.append('GTIN единицы продукции (для УИП/DataMatrix)')
+    if product_requirements['article'] and not (product.article or '').strip():
+        missing_product_fields.append('Артикул')
+    if missing_product_fields:
+        msg = (
+            f'Для шаблона "{template.name}" у продукта "{product.name}" не заполнены поля: '
+            + ', '.join(f'«{field}»' for field in missing_product_fields)
+            + '. Заполните их в карточке продукта.'
+        )
+        logger.warning('Запуск печати отменён (%s): %s', current_user.login, msg)
+        return RedirectResponse(
+            url=f'/printing?error={quote(msg)}',
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
     batch_number = batch_number.strip()
     if requirements['batch'] and not batch_number:

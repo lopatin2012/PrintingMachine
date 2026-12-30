@@ -253,6 +253,47 @@ def test_print_start_quantity_without_box_and_optional_fields(http_env, monkeypa
         client.close()
 
 
+def test_print_start_product_requirements_for_placeholders(http_env, monkeypatch):
+    env = http_env
+    seed = env['seed']
+
+    async def make_datamatrix_without_uuid():
+        async with env['session_maker']() as session:
+            product = await session.get(Product, seed['product'].id)
+            template = await session.get(CodeTemplate, seed['template'].id)
+            product.external_uuid = None
+            template.print_code = '^XA^FD{datamatrix}^FS^XZ'
+            template.is_print_gtin_unit = True
+            await session.commit()
+
+    asyncio.run(make_datamatrix_without_uuid())
+    queue = _FakeQueue()
+    client = _client(env['session_maker'], seed['user'], queue=queue)
+    try:
+        r = client.post('/printing/start', data=_print_form(seed))
+        assert r.status_code == 303
+        assert r.headers['location'].startswith('/printing?error=')
+        assert len(queue.tasks) == 0
+
+        async def make_uip_without_gtin_unit():
+            async with env['session_maker']() as session:
+                product = await session.get(Product, seed['product'].id)
+                template = await session.get(CodeTemplate, seed['template'].id)
+                product.external_uuid = f'uuid-{uuid4().hex}'
+                product.gtin_unit = None
+                template.print_code = '^XA^FD{UIP}^FS^XZ'
+                template.is_print_gtin_unit = False
+                await session.commit()
+
+        asyncio.run(make_uip_without_gtin_unit())
+        r2 = client.post('/printing/start', data=_print_form(seed))
+        assert r2.status_code == 303
+        assert r2.headers['location'].startswith('/printing?error=')
+        assert len(queue.tasks) == 0
+    finally:
+        client.close()
+
+
 def test_print_start_codes_service_error_creates_no_job(http_env, monkeypatch):
     env = http_env
     seed = env['seed']

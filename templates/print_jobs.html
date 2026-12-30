@@ -59,7 +59,7 @@
              tabindex="0"
              aria-label="Выбрать товар {{ product.name|e }}"
              data-search="{{ product.name|lower }} {{ product.article|lower }} {{ product.gtin|lower }} {{ product.gtin_unit|lower if product.gtin_unit else '' }}"
-             onclick="selectProduct('{{ product.id }}', '{{ product.name|e }}', '{{ product.gtin|e}}', '{{ product.gtin_unit|e if product.gtin_unit else '' }}', '{{ product.article|e if product.article else '' }}', {{ product.date_expiration }})"
+             onclick="selectProduct('{{ product.id }}', '{{ product.name|e }}', '{{ product.gtin|e}}', '{{ product.gtin_unit|e if product.gtin_unit else '' }}', '{{ product.article|e if product.article else '' }}', {{ product.date_expiration }}, '{{ product.external_uuid|e if product.external_uuid else '' }}')"
              onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
             <div class="product-header">
                 <h3 class="product-name" data-tooltip="{{ product.name|e }}">{{ product.name }}</h3>
@@ -101,6 +101,7 @@
                         <input type="hidden" id="selectedGtin" name="gtin">
                         <input type="hidden" id="selectedGtinUnit" name="gtin_unit">
                         <input type="hidden" id="selectedArticle" name="article">
+                        <input type="hidden" id="selectedExternalUuid" value="">
                         <input type="hidden" id="expirationDays" name="expiration_days">
                         <!-- Токен выдачи кодов DataMatrix из скачанного .txt:
                              по нему печать берёт ровно те же коды. -->
@@ -176,6 +177,8 @@
                                 <small class="form-hint">Принтеры вашего цеха с активным шаблоном для этого продукта</small>
                             </div>
                         </div>
+
+                        <div class="template-data-warning hidden" id="templateDataWarning" role="alert"></div>
 
                         <div class="form-actions">
                             <button type="button" class="btn-secondary" onclick="closePrintForm()">Отмена</button>
@@ -423,6 +426,72 @@ function getSelectedTemplateRequirements() {
     };
 }
 
+function detectTemplateProductRequirements(printCode) {
+    const code = String(printCode || '');
+    return {
+        external_uuid: code.includes('{datamatrix}'),
+        gtin_unit: code.includes('{UIP}') || code.includes('{uip_gtin}'),
+        article: code.includes('{UIP}') || code.includes('{uip_article}'),
+    };
+}
+
+function getSelectedTemplateProductRequirements() {
+    const select = document.getElementById('templateSelect');
+    const option = select && select.options ? select.options[select.selectedIndex] : null;
+    if (!option || !option.value) {
+        return { external_uuid: false, gtin_unit: false, article: false };
+    }
+    const dataset = option.dataset || {};
+    const detected = detectTemplateProductRequirements(dataset.printCode || '');
+    const flag = (value, fallback) => {
+        if (value === undefined || value === null) return fallback;
+        return value === true || value === 'true';
+    };
+    return {
+        external_uuid: flag(dataset.needsExternalUuid, detected.external_uuid),
+        gtin_unit: flag(dataset.needsGtinUnit, detected.gtin_unit),
+        article: flag(dataset.needsArticle, detected.article),
+    };
+}
+
+function getTemplateProductIssues() {
+    const req = getSelectedTemplateProductRequirements();
+    const externalUuid = document.getElementById('selectedExternalUuid')?.value.trim() || '';
+    const gtinUnit = document.getElementById('selectedGtinUnit')?.value.trim() || '';
+    const article = document.getElementById('selectedArticle')?.value.trim() || '';
+    const missing = [];
+    if (req.external_uuid && !externalUuid) {
+        missing.push('«UUID внешнего сервиса кодов (для DataMatrix)»');
+    }
+    if (req.gtin_unit && !gtinUnit) {
+        missing.push('«GTIN единицы продукции (для УИП/DataMatrix)»');
+    }
+    if (req.article && !article) {
+        missing.push('«Артикул»');
+    }
+    return missing;
+}
+
+function validateTemplateProductData() {
+    const warning = document.getElementById('templateDataWarning');
+    const missing = getTemplateProductIssues();
+    if (!missing.length) {
+        if (warning) {
+            warning.classList.add('hidden');
+            warning.textContent = '';
+        }
+        setProductDataBlocked(false);
+        return true;
+    }
+    const message = `Для выбранного шаблона у продукта не заполнены поля: ${missing.join(', ')}. Заполните их в карточке продукта.`;
+    if (warning) {
+        warning.textContent = message;
+        warning.classList.remove('hidden');
+    }
+    setProductDataBlocked(true, message);
+    return false;
+}
+
 function getBoxRange() {
     const req = getSelectedTemplateRequirements();
     if (!req.box_number) {
@@ -488,11 +557,13 @@ function applyTemplateFieldVisibility() {
 
 // ─── ВЫБОР ПРОДУКТА ──────────────────────────────────────────────────────────
 
-function selectProduct(productId, productName, productGtin, productGtinUnit, productArticle, expirationDays) {
+function selectProduct(productId, productName, productGtin, productGtinUnit, productArticle, expirationDays, externalUuid = '') {
     document.getElementById('selectedProductId').value = productId;
     document.getElementById('selectedGtin').value = productGtin;
     document.getElementById('selectedGtinUnit').value = productGtinUnit || '';
     document.getElementById('selectedArticle').value = productArticle || '';
+    const externalUuidInput = document.getElementById('selectedExternalUuid');
+    if (externalUuidInput) externalUuidInput.value = externalUuid || '';
     document.getElementById('expirationDays').value = expirationDays;
     productExpirationDays = expirationDays;
     document.getElementById('printFormContainer').classList.remove('hidden');
@@ -518,6 +589,7 @@ function selectProduct(productId, productName, productGtin, productGtinUnit, pro
         templateSel.disabled = true;
     }
     applyTemplateFieldVisibility();
+    validateTemplateProductData();
 
     // Загружаем принтеры и шаблоны параллельно
     Promise.all([
@@ -542,6 +614,7 @@ function loadTemplates(templates) {
         select.disabled = true;
         currentZplCode = null;
         applyTemplateFieldVisibility();
+        validateTemplateProductData();
         return;
     }
 
@@ -572,6 +645,10 @@ function loadTemplates(templates) {
         opt.dataset.needsMarkingDate = String(flag(t.needs_marking_date, detected.marking_date));
         opt.dataset.needsBoxNumber = String(flag(t.needs_box_number, detected.box_number));
         opt.dataset.needsExpiration = String(flag(t.needs_expiration, detected.expiration));
+        const productDetected = detectTemplateProductRequirements(t.print_code || '');
+        opt.dataset.needsExternalUuid = String(flag(t.needs_external_uuid, productDetected.external_uuid));
+        opt.dataset.needsGtinUnit = String(flag(t.needs_gtin_unit, productDetected.gtin_unit));
+        opt.dataset.needsArticle = String(flag(t.needs_article, productDetected.article));
 
         select.appendChild(opt);
     });
@@ -626,6 +703,7 @@ document.getElementById('templateSelect').addEventListener('change', function() 
 
     // Показываем только поля, необходимые плейсхолдерам выбранного шаблона
     applyTemplateFieldVisibility();
+    validateTemplateProductData();
     calculateExpirationDate();
 
     // Генерируем предпросмотр для выбранного шаблона
@@ -893,20 +971,23 @@ let uipStatusData = null;
 let uipTooltipEl = null;
 // true, когда УИП в сервисе маркировки в статусе «Черновик» — печать запрещена
 let uipBlocksPrint = false;
+let uipBlockReason = '';
+// true, когда у продукта не заполнены поля, нужные плейсхолдерам шаблона
+let productDataBlocksPrint = false;
+let productDataBlockReason = '';
 
-/**
- * Блокирует/разблокирует кнопку «Напечатать» по статусу УИП.
- * Блокировка не снимает кнопку с уже идущей отправки формы.
- */
-function setUipPrintBlocked(blocked, reason) {
-    uipBlocksPrint = Boolean(blocked);
-
+/** Обновить состояние кнопки «Напечатать» с учётом всех блокировок. */
+function updatePrintSubmitBlockedState() {
     const btn = document.getElementById('printSubmitBtn');
     if (!btn) return;
 
-    if (uipBlocksPrint) {
+    const reason = uipBlocksPrint
+        ? (uipBlockReason || 'Печать запрещена: УИП в статусе «Черновик»')
+        : (productDataBlocksPrint ? productDataBlockReason : '');
+
+    if (reason) {
         btn.disabled = true;
-        btn.title = reason || 'Печать запрещена: УИП в статусе «Черновик»';
+        btn.title = reason;
         btn.setAttribute('aria-disabled', 'true');
         return;
     }
@@ -916,6 +997,23 @@ function setUipPrintBlocked(blocked, reason) {
     if (!busy) btn.disabled = false;
     btn.removeAttribute('title');
     btn.removeAttribute('aria-disabled');
+}
+
+/**
+ * Блокирует/разблокирует кнопку «Напечатать» по статусу УИП.
+ * Блокировка не снимает кнопку с уже идущей отправки формы.
+ */
+function setUipPrintBlocked(blocked, reason) {
+    uipBlocksPrint = Boolean(blocked);
+    uipBlockReason = uipBlocksPrint ? (reason || 'Печать запрещена: УИП в статусе «Черновик»') : '';
+    updatePrintSubmitBlockedState();
+}
+
+/** Блокирует/разблокирует кнопку «Напечатать» из-за незаполненных полей продукта. */
+function setProductDataBlocked(blocked, reason) {
+    productDataBlocksPrint = Boolean(blocked);
+    productDataBlockReason = productDataBlocksPrint ? (reason || '') : '';
+    updatePrintSubmitBlockedState();
 }
 
 function hideUipStatus() {
@@ -1164,6 +1262,12 @@ function closePrintForm() {
     currentTemplateId = null;
     currentUipIncludeBatch = true;
     currentIsPrintGtinUnit = false;
+    const warning = document.getElementById('templateDataWarning');
+    if (warning) {
+        warning.classList.add('hidden');
+        warning.textContent = '';
+    }
+    setProductDataBlocked(false);
     hideUipStatus();
 }
 
@@ -1211,6 +1315,11 @@ function setupFormValidation() {
         if (uipBlocksPrint) {
             e.preventDefault();
             alert('Печать запрещена: УИП в сервисе маркировки находится в статусе «Черновик».');
+            return;
+        }
+        if (productDataBlocksPrint) {
+            e.preventDefault();
+            alert(productDataBlockReason || 'Заполните обязательные поля продукта для выбранного шаблона.');
             return;
         }
         const req         = getSelectedTemplateRequirements();
@@ -1307,12 +1416,11 @@ async function checkPrinterAvailable(printerId) {
 function resetPrintSubmitButton() {
     const btn = document.getElementById('printSubmitBtn');
     if (!btn) return;
-    btn.disabled = uipBlocksPrint;
     const text = btn.querySelector('.btn-text');
     if (text) text.textContent = 'Напечатать';
     const spinner = btn.querySelector('.btn-spinner');
     if (spinner) spinner.classList.add('hidden');
-    if (!uipBlocksPrint) btn.removeAttribute('title');
+    updatePrintSubmitBlockedState();
 }
 
 // ─── ОСТАНОВКА ЗАДАНИЯ ───────────────────────────────────────────────────────
