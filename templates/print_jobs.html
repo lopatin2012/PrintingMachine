@@ -146,25 +146,27 @@
                             </div>
                         </div>
 
-                        <div class="form-group" id="templateSelectGroup">
-                            <label for="templateSelect" class="form-label">📄 Шаблон печати</label>
-                            <div class="printer-select-wrapper">
-                                <select id="templateSelect" name="template_id" required class="form-input">
-                                    <option value="" disabled selected>— загрузка шаблонов... —</option>
-                                </select>
+                        <div class="form-row template-printer-row">
+                            <div class="form-group" id="templateSelectGroup">
+                                <label for="templateSelect" class="form-label">📄 Шаблон печати</label>
+                                <div class="printer-select-wrapper">
+                                    <select id="templateSelect" name="template_id" required class="form-input">
+                                        <option value="" disabled selected>— загрузка шаблонов... —</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="form-group" id="printerSelectGroup">
+                                <label for="printerSelect" class="form-label">Принтер</label>
+                                <div class="printer-select-wrapper">
+                                    <select id="printerSelect" name="printer_id" required class="form-input">
+                                        <option value="" disabled selected>— загрузка принтеров... —</option>
+                                    </select>
+                                    <div class="printer-select-meta" id="printerSelectMeta"></div>
+                                </div>
+                                <small class="form-hint">Принтеры вашего цеха с активным шаблоном для этого продукта</small>
                             </div>
                         </div>
-
-                        <div class="form-group" id="printerSelectGroup">
-                        <label for="printerSelect" class="form-label">Принтер</label>
-                        <div class="printer-select-wrapper">
-                            <select id="printerSelect" name="printer_id" required class="form-input">
-                                <option value="" disabled selected>— загрузка принтеров... —</option>
-                            </select>
-                            <div class="printer-select-meta" id="printerSelectMeta"></div>
-                        </div>
-                        <small class="form-hint">Принтеры вашего цеха с активным шаблоном для этого продукта</small>
-                    </div>
 
                         <div class="form-actions">
                             <button type="button" class="btn-secondary" onclick="closePrintForm()">Отмена</button>
