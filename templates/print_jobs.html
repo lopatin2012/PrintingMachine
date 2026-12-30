@@ -59,7 +59,7 @@
              tabindex="0"
              aria-label="Выбрать товар {{ product.name|e }}"
              data-search="{{ product.name|lower }} {{ product.article|lower }} {{ product.gtin|lower }} {{ product.gtin_unit|lower if product.gtin_unit else '' }}"
-             onclick="selectProduct('{{ product.id }}', '{{ product.name|e }}', '{{ product.gtin|e}}', '{{ product.gtin_unit|e if product.gtin_unit else '' }}', '{{ product.article|e if product.article else '' }}', {{ product.date_expiration }})"
+             onclick="selectProduct('{{ product.id }}', '{{ product.name|e }}', '{{ product.gtin|e}}', '{{ product.gtin_unit|e if product.gtin_unit else '' }}', '{{ product.article|e if product.article else '' }}', {{ product.date_expiration }}, '{{ product.external_uuid|e if product.external_uuid else '' }}')"
              onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
             <div class="product-header">
                 <h3 class="product-name" data-tooltip="{{ product.name|e }}">{{ product.name }}</h3>
@@ -101,19 +101,20 @@
                         <input type="hidden" id="selectedGtin" name="gtin">
                         <input type="hidden" id="selectedGtinUnit" name="gtin_unit">
                         <input type="hidden" id="selectedArticle" name="article">
+                        <input type="hidden" id="selectedExternalUuid" value="">
                         <input type="hidden" id="expirationDays" name="expiration_days">
                         <!-- Токен выдачи кодов DataMatrix из скачанного .txt:
                              по нему печать берёт ровно те же коды. -->
                         <input type="hidden" id="codesToken" name="codes_token" value="">
 
-                        <div class="form-row">
-                            <div class="form-group">
+                        <div class="form-row" id="batchDateRow">
+                            <div class="form-group" id="batchGroup">
                                 <label for="batchNumber" class="form-label">Партия</label>
                                 <input type="text" id="batchNumber" name="batch_number" required
                                        class="form-input" placeholder="Например: 01" maxlength="50">
                                 <small class="form-hint">Уникальный номер партии</small>
                             </div>
-                            <div class="form-group">
+                            <div class="form-group" id="markingDateGroup">
                                 <label for="markingDate" class="form-label">Дата маркировки</label>
                                 <input type="date" id="markingDate" name="marking_date" required
                                        class="form-input">
@@ -121,7 +122,7 @@
                             </div>
                         </div>
 
-                        <div class="form-row compact-boxes">
+                        <div class="form-row compact-boxes" id="boxRangeRow">
                             <div class="form-group box-field">
                                 <label for="firstBox" class="form-label">Первая коробка</label>
                                 <input type="number" id="firstBox" name="first_box" required
@@ -138,7 +139,16 @@
                             </div>
                         </div>
 
-                        <div class="form-group">
+                        <div class="form-row quantity-row hidden" id="quantityRow">
+                            <div class="form-group">
+                                <label for="printQuantity" class="form-label">Количество для печати</label>
+                                <input type="number" id="printQuantity" name="quantity"
+                                       min="1" value="1" class="form-input">
+                                <small class="form-hint">Сколько этикеток напечатать</small>
+                            </div>
+                        </div>
+
+                        <div class="form-group" id="expirationGroup">
                             <label class="form-label">Срок годности</label>
                             <div class="expiration-display">
                                 <span id="expirationDateDisplay">—</span>
@@ -146,25 +156,29 @@
                             </div>
                         </div>
 
-                        <div class="form-group" id="templateSelectGroup">
-                            <label for="templateSelect" class="form-label">📄 Шаблон печати</label>
-                            <div class="printer-select-wrapper">
-                                <select id="templateSelect" name="template_id" required class="form-input">
-                                    <option value="" disabled selected>— загрузка шаблонов... —</option>
-                                </select>
+                        <div class="form-row template-printer-row">
+                            <div class="form-group" id="templateSelectGroup">
+                                <label for="templateSelect" class="form-label">📄 Шаблон печати</label>
+                                <div class="printer-select-wrapper">
+                                    <select id="templateSelect" name="template_id" required class="form-input">
+                                        <option value="" disabled selected>— загрузка шаблонов... —</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="form-group" id="printerSelectGroup">
+                                <label for="printerSelect" class="form-label">Принтер</label>
+                                <div class="printer-select-wrapper">
+                                    <select id="printerSelect" name="printer_id" required class="form-input">
+                                        <option value="" disabled selected>— загрузка принтеров... —</option>
+                                    </select>
+                                    <div class="printer-select-meta" id="printerSelectMeta"></div>
+                                </div>
+                                <small class="form-hint">Принтеры вашего цеха с активным шаблоном для этого продукта</small>
                             </div>
                         </div>
 
-                        <div class="form-group" id="printerSelectGroup">
-                        <label for="printerSelect" class="form-label">Принтер</label>
-                        <div class="printer-select-wrapper">
-                            <select id="printerSelect" name="printer_id" required class="form-input">
-                                <option value="" disabled selected>— загрузка принтеров... —</option>
-                            </select>
-                            <div class="printer-select-meta" id="printerSelectMeta"></div>
-                        </div>
-                        <small class="form-hint">Принтеры вашего цеха с активным шаблоном для этого продукта</small>
-                    </div>
+                        <div class="template-data-warning hidden" id="templateDataWarning" role="alert"></div>
 
                         <div class="form-actions">
                             <button type="button" class="btn-secondary" onclick="closePrintForm()">Отмена</button>
@@ -373,13 +387,183 @@ function filterProducts(searchTerm) {
     if (emptyState) emptyState.style.display = visible === 0 ? 'block' : 'none';
 }
 
+// ─── ПРОВЕРКА ПЛЕЙСХОЛДЕРОВ ШАБЛОНА ─────────────────────────────────────────
+
+function detectTemplateRequirements(printCode, uipIncludeBatch = true) {
+    const code = String(printCode || '');
+    const hasAny = (placeholders) => placeholders.some(p => code.includes(p));
+    const expiration = hasAny([
+        '{gs1_128_expiry_date}', '{gs1_128_expiration_date}', '{expiration_date_str}',
+    ]);
+    const markingDate = expiration || hasAny([
+        '{gs1_128_marking_date}', '{gs1_128_batch}', '{gs1_128_batch_number}',
+        '{marking_date_str}', '{batch_number_str}', '{uip_marking_date}', '{UIP}',
+    ]);
+    const boxNumber = hasAny(['{UIP}', '{gs1_128_current_box}', '{current_box}']);
+    const batch = hasAny(['{batch_number}', '{batch_number_str}'])
+        || (Boolean(uipIncludeBatch) && code.includes('{uip_batch}'));
+    return { batch, marking_date: markingDate, box_number: boxNumber, expiration };
+}
+
+function getSelectedTemplateRequirements() {
+    const select = document.getElementById('templateSelect');
+    const option = select && select.options ? select.options[select.selectedIndex] : null;
+    if (!option || !option.value) {
+        return { batch: true, marking_date: true, box_number: true, expiration: true };
+    }
+    const dataset = option.dataset || {};
+    const uipIncludeBatch = dataset.uipIncludeBatch !== 'false' && dataset.uipIncludeBatch !== false;
+    const detected = detectTemplateRequirements(dataset.printCode || '', uipIncludeBatch);
+    const flag = (value, fallback) => {
+        if (value === undefined || value === null) return fallback;
+        return value === true || value === 'true';
+    };
+    return {
+        batch: flag(dataset.needsBatch, detected.batch),
+        marking_date: flag(dataset.needsMarkingDate, detected.marking_date),
+        box_number: flag(dataset.needsBoxNumber, detected.box_number),
+        expiration: flag(dataset.needsExpiration, detected.expiration),
+    };
+}
+
+function detectTemplateProductRequirements(printCode) {
+    const code = String(printCode || '');
+    return {
+        external_uuid: code.includes('{datamatrix}'),
+        gtin_unit: code.includes('{UIP}') || code.includes('{uip_gtin}'),
+        article: code.includes('{UIP}') || code.includes('{uip_article}'),
+    };
+}
+
+function getSelectedTemplateProductRequirements() {
+    const select = document.getElementById('templateSelect');
+    const option = select && select.options ? select.options[select.selectedIndex] : null;
+    if (!option || !option.value) {
+        return { external_uuid: false, gtin_unit: false, article: false };
+    }
+    const dataset = option.dataset || {};
+    const detected = detectTemplateProductRequirements(dataset.printCode || '');
+    const flag = (value, fallback) => {
+        if (value === undefined || value === null) return fallback;
+        return value === true || value === 'true';
+    };
+    return {
+        external_uuid: flag(dataset.needsExternalUuid, detected.external_uuid),
+        gtin_unit: flag(dataset.needsGtinUnit, detected.gtin_unit),
+        article: flag(dataset.needsArticle, detected.article),
+    };
+}
+
+function getTemplateProductIssues() {
+    const req = getSelectedTemplateProductRequirements();
+    const externalUuid = document.getElementById('selectedExternalUuid')?.value.trim() || '';
+    const gtinUnit = document.getElementById('selectedGtinUnit')?.value.trim() || '';
+    const article = document.getElementById('selectedArticle')?.value.trim() || '';
+    const missing = [];
+    if (req.external_uuid && !externalUuid) {
+        missing.push('«UUID внешнего сервиса кодов (для DataMatrix)»');
+    }
+    if (req.gtin_unit && !gtinUnit) {
+        missing.push('«GTIN единицы продукции (для УИП/DataMatrix)»');
+    }
+    if (req.article && !article) {
+        missing.push('«Артикул»');
+    }
+    return missing;
+}
+
+function validateTemplateProductData() {
+    const warning = document.getElementById('templateDataWarning');
+    const missing = getTemplateProductIssues();
+    if (!missing.length) {
+        if (warning) {
+            warning.classList.add('hidden');
+            warning.textContent = '';
+        }
+        setProductDataBlocked(false);
+        return true;
+    }
+    const message = `Для выбранного шаблона у продукта не заполнены поля: ${missing.join(', ')}. Заполните их в карточке продукта.`;
+    if (warning) {
+        warning.textContent = message;
+        warning.classList.remove('hidden');
+    }
+    setProductDataBlocked(true, message);
+    return false;
+}
+
+function getBoxRange() {
+    const req = getSelectedTemplateRequirements();
+    if (!req.box_number) {
+        const qty = parseInt(document.getElementById('printQuantity')?.value) || 0;
+        return {
+            firstBox: qty > 0 ? 1 : 0,
+            lastBox: qty,
+            boxesCount: qty > 0 ? qty : 0,
+            quantityMode: true,
+        };
+    }
+    const first = parseInt(document.getElementById('firstBox')?.value) || 0;
+    const last = parseInt(document.getElementById('lastBox')?.value) || 0;
+    return {
+        firstBox: first,
+        lastBox: last,
+        boxesCount: first > 0 && last >= first ? last - first + 1 : 0,
+        quantityMode: false,
+    };
+}
+
+function applyTemplateFieldVisibility() {
+    const req = getSelectedTemplateRequirements();
+    const toggleHidden = (id, hidden) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', hidden);
+    };
+    toggleHidden('batchGroup', !req.batch);
+    toggleHidden('markingDateGroup', !req.marking_date);
+    toggleHidden('batchDateRow', !(req.batch || req.marking_date));
+    toggleHidden('expirationGroup', !req.expiration);
+    toggleHidden('boxRangeRow', !req.box_number);
+    toggleHidden('quantityRow', req.box_number);
+
+    const batchInput = document.getElementById('batchNumber');
+    if (batchInput) {
+        batchInput.disabled = !req.batch;
+        batchInput.required = req.batch;
+    }
+    const dateInput = document.getElementById('markingDate');
+    if (dateInput) {
+        dateInput.disabled = !req.marking_date;
+        dateInput.required = req.marking_date;
+        if (!dateInput.value) dateInput.value = new Date().toISOString().split('T')[0];
+    }
+    const firstBox = document.getElementById('firstBox');
+    const lastBox = document.getElementById('lastBox');
+    for (const input of [firstBox, lastBox]) {
+        if (input) {
+            input.disabled = !req.box_number;
+            input.required = req.box_number;
+        }
+    }
+    const qtyInput = document.getElementById('printQuantity');
+    if (qtyInput) {
+        qtyInput.disabled = req.box_number;
+        qtyInput.required = !req.box_number;
+        if (!req.box_number && (!qtyInput.value || parseInt(qtyInput.value) <= 0)) {
+            qtyInput.value = '1';
+        }
+    }
+}
+
 // ─── ВЫБОР ПРОДУКТА ──────────────────────────────────────────────────────────
 
-function selectProduct(productId, productName, productGtin, productGtinUnit, productArticle, expirationDays) {
+function selectProduct(productId, productName, productGtin, productGtinUnit, productArticle, expirationDays, externalUuid = '') {
     document.getElementById('selectedProductId').value = productId;
     document.getElementById('selectedGtin').value = productGtin;
     document.getElementById('selectedGtinUnit').value = productGtinUnit || '';
     document.getElementById('selectedArticle').value = productArticle || '';
+    const externalUuidInput = document.getElementById('selectedExternalUuid');
+    if (externalUuidInput) externalUuidInput.value = externalUuid || '';
     document.getElementById('expirationDays').value = expirationDays;
     productExpirationDays = expirationDays;
     document.getElementById('printFormContainer').classList.remove('hidden');
@@ -404,6 +588,8 @@ function selectProduct(productId, productName, productGtin, productGtinUnit, pro
         templateSel.innerHTML = '<option value="" disabled selected>— загрузка шаблонов... —</option>';
         templateSel.disabled = true;
     }
+    applyTemplateFieldVisibility();
+    validateTemplateProductData();
 
     // Загружаем принтеры и шаблоны параллельно
     Promise.all([
@@ -427,6 +613,8 @@ function loadTemplates(templates) {
         select.innerHTML = '<option value="" disabled selected>Нет доступных шаблонов</option>';
         select.disabled = true;
         currentZplCode = null;
+        applyTemplateFieldVisibility();
+        validateTemplateProductData();
         return;
     }
 
@@ -441,12 +629,26 @@ function loadTemplates(templates) {
         }
 
         opt.textContent = `${displayName} (${t.printer_name})`;
+        const uipIncludeBatch = t.uip_include_batch !== false && t.uip_include_batch !== 'false';
+        const detected = detectTemplateRequirements(t.print_code || '', uipIncludeBatch);
+        const flag = (value, fallback) => {
+            if (value === undefined || value === null) return fallback;
+            return value === true || value === 'true';
+        };
         opt.dataset.printCode = t.print_code;
         opt.dataset.printerId = t.printer_id;
         opt.dataset.printerName = t.printer_name;
         opt.dataset.fullName = t.name;
-        opt.dataset.uipIncludeBatch = t.uip_include_batch !== false && t.uip_include_batch !== 'false';
+        opt.dataset.uipIncludeBatch = uipIncludeBatch;
         opt.dataset.isPrintGtinUnit = t.is_print_gtin_unit === true || t.is_print_gtin_unit === 'true';
+        opt.dataset.needsBatch = String(flag(t.needs_batch, detected.batch));
+        opt.dataset.needsMarkingDate = String(flag(t.needs_marking_date, detected.marking_date));
+        opt.dataset.needsBoxNumber = String(flag(t.needs_box_number, detected.box_number));
+        opt.dataset.needsExpiration = String(flag(t.needs_expiration, detected.expiration));
+        const productDetected = detectTemplateProductRequirements(t.print_code || '');
+        opt.dataset.needsExternalUuid = String(flag(t.needs_external_uuid, productDetected.external_uuid));
+        opt.dataset.needsGtinUnit = String(flag(t.needs_gtin_unit, productDetected.gtin_unit));
+        opt.dataset.needsArticle = String(flag(t.needs_article, productDetected.article));
 
         select.appendChild(opt);
     });
@@ -498,6 +700,11 @@ document.getElementById('templateSelect').addEventListener('change', function() 
             printerSelect.dispatchEvent(new Event('change'));
         }
     }
+
+    // Показываем только поля, необходимые плейсхолдерам выбранного шаблона
+    applyTemplateFieldVisibility();
+    validateTemplateProductData();
+    calculateExpirationDate();
 
     // Генерируем предпросмотр для выбранного шаблона
     renderPreview({ useLiveData: false });
@@ -650,9 +857,11 @@ function renderPreview({ useLiveData = false } = {}) {
     let isLive   = false;
 
     if (useLiveData) {
-        const batchVal    = document.getElementById('batchNumber')?.value.trim();
-        const dateVal     = document.getElementById('markingDate')?.value;  // YYYY-MM-DD
-        const firstBoxVal = document.getElementById('firstBox')?.value;
+        const req = getSelectedTemplateRequirements();
+        const range = getBoxRange();
+        const batchVal    = req.batch ? document.getElementById('batchNumber')?.value.trim() : '';
+        const dateVal     = req.marking_date ? document.getElementById('markingDate')?.value : '';  // YYYY-MM-DD
+        const firstBoxVal = range.firstBox > 0 ? String(range.firstBox) : '';
 
         // Рассчитываем дату годности из дата + дней хранения
         let expComputed = null;
@@ -762,20 +971,23 @@ let uipStatusData = null;
 let uipTooltipEl = null;
 // true, когда УИП в сервисе маркировки в статусе «Черновик» — печать запрещена
 let uipBlocksPrint = false;
+let uipBlockReason = '';
+// true, когда у продукта не заполнены поля, нужные плейсхолдерам шаблона
+let productDataBlocksPrint = false;
+let productDataBlockReason = '';
 
-/**
- * Блокирует/разблокирует кнопку «Напечатать» по статусу УИП.
- * Блокировка не снимает кнопку с уже идущей отправки формы.
- */
-function setUipPrintBlocked(blocked, reason) {
-    uipBlocksPrint = Boolean(blocked);
-
+/** Обновить состояние кнопки «Напечатать» с учётом всех блокировок. */
+function updatePrintSubmitBlockedState() {
     const btn = document.getElementById('printSubmitBtn');
     if (!btn) return;
 
-    if (uipBlocksPrint) {
+    const reason = uipBlocksPrint
+        ? (uipBlockReason || 'Печать запрещена: УИП в статусе «Черновик»')
+        : (productDataBlocksPrint ? productDataBlockReason : '');
+
+    if (reason) {
         btn.disabled = true;
-        btn.title = reason || 'Печать запрещена: УИП в статусе «Черновик»';
+        btn.title = reason;
         btn.setAttribute('aria-disabled', 'true');
         return;
     }
@@ -785,6 +997,23 @@ function setUipPrintBlocked(blocked, reason) {
     if (!busy) btn.disabled = false;
     btn.removeAttribute('title');
     btn.removeAttribute('aria-disabled');
+}
+
+/**
+ * Блокирует/разблокирует кнопку «Напечатать» по статусу УИП.
+ * Блокировка не снимает кнопку с уже идущей отправки формы.
+ */
+function setUipPrintBlocked(blocked, reason) {
+    uipBlocksPrint = Boolean(blocked);
+    uipBlockReason = uipBlocksPrint ? (reason || 'Печать запрещена: УИП в статусе «Черновик»') : '';
+    updatePrintSubmitBlockedState();
+}
+
+/** Блокирует/разблокирует кнопку «Напечатать» из-за незаполненных полей продукта. */
+function setProductDataBlocked(blocked, reason) {
+    productDataBlocksPrint = Boolean(blocked);
+    productDataBlockReason = productDataBlocksPrint ? (reason || '') : '';
+    updatePrintSubmitBlockedState();
 }
 
 function hideUipStatus() {
@@ -1033,6 +1262,12 @@ function closePrintForm() {
     currentTemplateId = null;
     currentUipIncludeBatch = true;
     currentIsPrintGtinUnit = false;
+    const warning = document.getElementById('templateDataWarning');
+    if (warning) {
+        warning.classList.add('hidden');
+        warning.textContent = '';
+    }
+    setProductDataBlocked(false);
     hideUipStatus();
 }
 
@@ -1041,14 +1276,17 @@ function closePrintForm() {
 function setupBoxCountCalculation() {
     const firstBox = document.getElementById('firstBox');
     const lastBox  = document.getElementById('lastBox');
+    const quantity = document.getElementById('printQuantity');
     const display  = document.getElementById('boxCountDisplay');
     const update = () => {
-        const f = parseInt(firstBox.value) || 0;
-        const l = parseInt(lastBox.value)  || 0;
-        display.textContent = (f > 0 && l >= f) ? String(l - f + 1) : '0';
+        if (!display) return;
+        const range = getBoxRange();
+        display.textContent = range.boxesCount > 0 ? String(range.boxesCount) : '0';
     };
-    firstBox.addEventListener('input', update);
-    lastBox.addEventListener('input', update);
+    if (firstBox) firstBox.addEventListener('input', update);
+    if (lastBox) lastBox.addEventListener('input', update);
+    if (quantity) quantity.addEventListener('input', update);
+    update();
 }
 
 function setupExpirationCalculation() {
@@ -1079,12 +1317,48 @@ function setupFormValidation() {
             alert('Печать запрещена: УИП в сервисе маркировки находится в статусе «Черновик».');
             return;
         }
-        const firstBox    = parseInt(document.getElementById('firstBox').value)  || 0;
-        const lastBox     = parseInt(document.getElementById('lastBox').value)   || 0;
+        if (productDataBlocksPrint) {
+            e.preventDefault();
+            alert(productDataBlockReason || 'Заполните обязательные поля продукта для выбранного шаблона.');
+            return;
+        }
+        const req         = getSelectedTemplateRequirements();
+        const range       = getBoxRange();
         const batchNumber = document.getElementById('batchNumber').value.trim();
-        if (!batchNumber) { e.preventDefault(); alert('Введите номер партии'); document.getElementById('batchNumber').focus(); return; }
-        if (firstBox <= 0 || lastBox <= 0) { e.preventDefault(); alert('Номера коробок должны быть больше 0'); return; }
-        if (firstBox > lastBox) { e.preventDefault(); alert('Номер первой коробки не может быть больше номера последней'); return; }
+        if (req.batch && !batchNumber) {
+            e.preventDefault();
+            alert('Введите номер партии');
+            document.getElementById('batchNumber').focus();
+            return;
+        }
+        if (req.marking_date) {
+            const markingDate = document.getElementById('markingDate').value;
+            if (!markingDate) {
+                e.preventDefault();
+                alert('Укажите дату маркировки');
+                document.getElementById('markingDate').focus();
+                return;
+            }
+        }
+        if (!req.box_number) {
+            if (range.boxesCount <= 0) {
+                e.preventDefault();
+                alert('Укажите количество для печати');
+                document.getElementById('printQuantity')?.focus();
+                return;
+            }
+        } else {
+            if (range.firstBox <= 0 || range.lastBox <= 0) {
+                e.preventDefault();
+                alert('Номера коробок должны быть больше 0');
+                return;
+            }
+            if (range.firstBox > range.lastBox) {
+                e.preventDefault();
+                alert('Номер первой коробки не может быть больше номера последней');
+                return;
+            }
+        }
 
         // Отправляем форму вручную: сначала проверяем принтер, чтобы при
         // недоступном принтере не скачивать коды DataMatrix и не создавать
@@ -1142,12 +1416,11 @@ async function checkPrinterAvailable(printerId) {
 function resetPrintSubmitButton() {
     const btn = document.getElementById('printSubmitBtn');
     if (!btn) return;
-    btn.disabled = uipBlocksPrint;
     const text = btn.querySelector('.btn-text');
     if (text) text.textContent = 'Напечатать';
     const spinner = btn.querySelector('.btn-spinner');
     if (spinner) spinner.classList.add('hidden');
-    if (!uipBlocksPrint) btn.removeAttribute('title');
+    updatePrintSubmitBlockedState();
 }
 
 // ─── ОСТАНОВКА ЗАДАНИЯ ───────────────────────────────────────────────────────
@@ -1350,13 +1623,18 @@ async function downloadCodesPdf() {
         return;
     }
 
-    const firstBox = parseInt(document.getElementById('firstBox')?.value) || 1;
-    const lastBox  = parseInt(document.getElementById('lastBox')?.value)  || firstBox;
-    if (lastBox < firstBox) {
+    const req = getSelectedTemplateRequirements();
+    const range = getBoxRange();
+    if (range.firstBox <= 0 || range.lastBox <= 0 || range.boxesCount <= 0) {
+        alert(req.box_number ? 'Номера коробок должны быть больше 0' : 'Укажите количество для печати');
+        return;
+    }
+    if (range.lastBox < range.firstBox) {
         alert('Номер последней коробки не может быть меньше первой');
         return;
     }
-    const amount = lastBox - firstBox + 1;
+    const firstBox = range.firstBox;
+    const amount = range.boxesCount;
 
     try {
         const params = new URLSearchParams({ product_id: productId, amount });
@@ -1366,7 +1644,7 @@ async function downloadCodesPdf() {
         if (templateId) params.set('template_id', templateId);
         // Для шаблонов с {UIP}: коды собираются из даты и номеров коробок.
         params.set('first_box', firstBox);
-        const markingDate = document.getElementById('markingDate')?.value;
+        const markingDate = req.marking_date ? document.getElementById('markingDate')?.value : '';
         if (markingDate) params.set('marking_date', markingDate);
         const resp = await fetch(`/api/printing/codes/pdf?${params.toString()}`);
         if (!resp.ok) {
@@ -1409,13 +1687,18 @@ async function downloadCodesTxt() {
         return false;
     }
 
-    const firstBox = parseInt(document.getElementById('firstBox')?.value) || 1;
-    const lastBox  = parseInt(document.getElementById('lastBox')?.value)  || firstBox;
-    if (lastBox < firstBox) {
+    const req = getSelectedTemplateRequirements();
+    const range = getBoxRange();
+    if (range.firstBox <= 0 || range.lastBox <= 0 || range.boxesCount <= 0) {
+        alert(req.box_number ? 'Номера коробок должны быть больше 0' : 'Укажите количество для печати');
+        return false;
+    }
+    if (range.lastBox < range.firstBox) {
         alert('Номер последней коробки не может быть меньше первой');
         return false;
     }
-    const amount = lastBox - firstBox + 1;
+    const firstBox = range.firstBox;
+    const amount = range.boxesCount;
 
     try {
         const params = new URLSearchParams({ product_id: productId, amount });
@@ -1424,7 +1707,7 @@ async function downloadCodesTxt() {
         if (templateId) params.set('template_id', templateId);
         // Для шаблонов с {UIP}: коды собираются из даты и номеров коробок.
         params.set('first_box', firstBox);
-        const markingDate = document.getElementById('markingDate')?.value;
+        const markingDate = req.marking_date ? document.getElementById('markingDate')?.value : '';
         if (markingDate) params.set('marking_date', markingDate);
         const resp = await fetch(`/api/printing/codes/txt?${params.toString()}`);
         if (!resp.ok) {

@@ -308,6 +308,70 @@ PLACEHOLDER_INFO = [
     ('{datamatrix}', 'Код DataMatrix из внешнего сервиса'),
 ]
 
+# Группы плейсхолдеров, от которых зависит необходимость полей формы печати.
+BATCH_NUMBER_PLACEHOLDERS = ('{batch_number}', '{batch_number_str}')
+MARKING_DATE_PLACEHOLDERS = (
+    '{gs1_128_marking_date}',
+    '{gs1_128_batch}',
+    '{gs1_128_batch_number}',
+    '{marking_date_str}',
+    '{batch_number_str}',
+    '{uip_marking_date}',
+    '{UIP}',
+)
+EXPIRATION_PLACEHOLDERS = (
+    '{gs1_128_expiry_date}',
+    '{gs1_128_expiration_date}',
+    '{expiration_date_str}',
+)
+BOX_NUMBER_PLACEHOLDERS = (
+    '{UIP}',
+    '{gs1_128_current_box}',
+    '{current_box}',
+)
+
+
+def get_template_field_requirements(print_code: str, *, uip_include_batch: bool = True) -> dict[str, bool]:
+    """Определить, какие поля формы печати нужны для плейсхолдеров шаблона.
+
+    Возвращает словарь:
+    - ``batch`` — нужна партия (``{batch_number}``, ``{batch_number_str}``,
+      ``{uip_batch}`` при включённой партии в УИП);
+    - ``marking_date`` — нужна дата маркировки (включая зависящие от неё
+      плейсхолдеры срока годности и GS1);
+    - ``box_number`` — нужны номера коробок (``{current_box}``, ``{UIP}``);
+    - ``expiration`` — в шаблоне есть плейсхолдеры срока годности.
+    """
+    code = print_code or ''
+    expiration = any(placeholder in code for placeholder in EXPIRATION_PLACEHOLDERS)
+    marking_date = expiration or any(placeholder in code for placeholder in MARKING_DATE_PLACEHOLDERS)
+    box_number = any(placeholder in code for placeholder in BOX_NUMBER_PLACEHOLDERS)
+    batch = any(placeholder in code for placeholder in BATCH_NUMBER_PLACEHOLDERS) or (
+        uip_include_batch and '{uip_batch}' in code
+    )
+    return {
+        'batch': batch,
+        'marking_date': marking_date,
+        'box_number': box_number,
+        'expiration': expiration,
+    }
+
+
+def get_template_product_requirements(print_code: str) -> dict[str, bool]:
+    """Определить, какие поля продукта нужны для плейсхолдеров шаблона.
+
+    Возвращает словарь:
+    - ``external_uuid`` — нужен UUID внешнего сервиса кодов (``{datamatrix}``);
+    - ``gtin_unit`` — нужен GTIN единицы продукции (``{UIP}``, ``{uip_gtin}``);
+    - ``article`` — нужен артикул продукта (``{UIP}``, ``{uip_article}``).
+    """
+    code = print_code or ''
+    return {
+        'external_uuid': '{datamatrix}' in code,
+        'gtin_unit': '{UIP}' in code or '{uip_gtin}' in code,
+        'article': '{UIP}' in code or '{uip_article}' in code,
+    }
+
 
 def compute_placeholder_values(
     zpl_code: str,

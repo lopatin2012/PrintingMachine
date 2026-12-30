@@ -97,6 +97,151 @@ test('print_jobs.html: подписи и вид статуса УИП', () => {
     );
 });
 
+test('print_jobs.html: detectTemplateRequirements определяет нужные поля по плейсхолдерам', () => {
+    const ctx = evalTemplateFunctions('print_jobs.html', ['detectTemplateRequirements']);
+    const req = (code, flag = true) => ({ ...ctx.detectTemplateRequirements(code, flag) });
+
+    assert.deepEqual(req('^XA^FDстатичный текст^FS^XZ'), {
+        batch: false, marking_date: false, box_number: false, expiration: false,
+    });
+    assert.deepEqual(req('^FD{batch_number}^FS'), {
+        batch: true, marking_date: false, box_number: false, expiration: false,
+    });
+    assert.deepEqual(req('^FD{marking_date_str}^FS'), {
+        batch: false, marking_date: true, box_number: false, expiration: false,
+    });
+    assert.deepEqual(req('^FD{expiration_date_str}^FS'), {
+        batch: false, marking_date: true, box_number: false, expiration: true,
+    });
+    assert.deepEqual(req('^FD{gs1_128_batch}^FS'), {
+        batch: false, marking_date: true, box_number: false, expiration: false,
+    });
+    assert.deepEqual(req('^FD{current_box}^FS'), {
+        batch: false, marking_date: false, box_number: true, expiration: false,
+    });
+    assert.deepEqual(req('^FD{UIP}^FS'), {
+        batch: false, marking_date: true, box_number: true, expiration: false,
+    });
+    assert.deepEqual(req('^FD{uip_batch}^FS', true), {
+        batch: true, marking_date: false, box_number: false, expiration: false,
+    });
+    assert.deepEqual(req('^FD{uip_batch}^FS', false), {
+        batch: false, marking_date: false, box_number: false, expiration: false,
+    });
+});
+
+test('print_jobs.html: при шаблоне без номера коробки используется количество', () => {
+    const document = new FakeDocument();
+    const templateSelect = document.add('templateSelect', 'select');
+    templateSelect.options = [{ value: 't1', dataset: { needsBoxNumber: 'false' } }];
+    templateSelect.selectedIndex = 0;
+    templateSelect.value = 't1';
+    const quantity = document.add('printQuantity', 'input');
+    quantity.value = '5';
+    document.add('firstBox', 'input');
+    document.add('lastBox', 'input');
+
+    const ctx = evalTemplateFunctions('print_jobs.html', [
+        'detectTemplateRequirements', 'getSelectedTemplateRequirements', 'getBoxRange',
+    ], { document });
+    const range = ctx.getBoxRange();
+    assert.equal(range.firstBox, 1);
+    assert.equal(range.lastBox, 5);
+    assert.equal(range.boxesCount, 5);
+    assert.equal(range.quantityMode, true);
+});
+
+test('print_jobs.html: detectTemplateProductRequirements проверяет поля продукта', () => {
+    const ctx = evalTemplateFunctions('print_jobs.html', ['detectTemplateProductRequirements']);
+    const req = (code) => ({ ...ctx.detectTemplateProductRequirements(code) });
+
+    assert.deepEqual(req('^FD{datamatrix}^FS'), {
+        external_uuid: true, gtin_unit: false, article: false,
+    });
+    assert.deepEqual(req('^FD{UIP}^FS'), {
+        external_uuid: false, gtin_unit: true, article: true,
+    });
+    assert.deepEqual(req('^FD{uip_gtin} {uip_article}^FS'), {
+        external_uuid: false, gtin_unit: true, article: true,
+    });
+    assert.deepEqual(req('^FDстатичный текст^FS'), {
+        external_uuid: false, gtin_unit: false, article: false,
+    });
+});
+
+test('print_jobs.html: незаполненные поля продукта определяются для шаблона', () => {
+    const document = new FakeDocument();
+    const templateSelect = document.add('templateSelect', 'select');
+    templateSelect.options = [{ value: 't1', dataset: { printCode: '^FD{datamatrix}^FS' } }];
+    templateSelect.selectedIndex = 0;
+    templateSelect.value = 't1';
+    const externalUuid = document.add('selectedExternalUuid', 'input');
+    const gtinUnit = document.add('selectedGtinUnit', 'input');
+    const article = document.add('selectedArticle', 'input');
+    externalUuid.value = '';
+    gtinUnit.value = '';
+    article.value = 'ART-1';
+
+    const ctx = evalTemplateFunctions('print_jobs.html', [
+        'detectTemplateProductRequirements',
+        'getSelectedTemplateProductRequirements',
+        'getTemplateProductIssues',
+    ], { document });
+    let issues = ctx.getTemplateProductIssues();
+    assert.ok(issues.some((item) => item.includes('UUID внешнего сервиса кодов')));
+    assert.ok(!issues.some((item) => item.includes('GTIN единицы продукции')));
+
+    externalUuid.value = 'uuid-1';
+    templateSelect.options = [{ value: 't1', dataset: { printCode: '^FD{UIP}^FS' } }];
+    issues = ctx.getTemplateProductIssues();
+    assert.ok(issues.some((item) => item.includes('GTIN единицы продукции')));
+    assert.ok(!issues.some((item) => item.includes('UUID внешнего сервиса кодов')));
+});
+
+test('print_jobs.html: скрываются поля, не нужные шаблону', () => {
+    const document = new FakeDocument();
+    const templateSelect = document.add('templateSelect', 'select');
+    templateSelect.options = [{
+        value: 't1',
+        dataset: {
+            needsBatch: 'false',
+            needsMarkingDate: 'false',
+            needsBoxNumber: 'false',
+            needsExpiration: 'false',
+        },
+    }];
+    templateSelect.selectedIndex = 0;
+    templateSelect.value = 't1';
+    for (const id of ['batchGroup', 'markingDateGroup', 'batchDateRow', 'expirationGroup', 'boxRangeRow', 'quantityRow']) {
+        document.add(id);
+    }
+    const batch = document.add('batchNumber', 'input');
+    const date = document.add('markingDate', 'input');
+    const first = document.add('firstBox', 'input');
+    const last = document.add('lastBox', 'input');
+    const quantity = document.add('printQuantity', 'input');
+
+    const ctx = evalTemplateFunctions('print_jobs.html', [
+        'detectTemplateRequirements', 'getSelectedTemplateRequirements',
+        'applyTemplateFieldVisibility',
+    ], { document });
+    ctx.applyTemplateFieldVisibility();
+
+    assert.equal(document.getElementById('batchGroup').classList.contains('hidden'), true);
+    assert.equal(document.getElementById('markingDateGroup').classList.contains('hidden'), true);
+    assert.equal(document.getElementById('batchDateRow').classList.contains('hidden'), true);
+    assert.equal(document.getElementById('expirationGroup').classList.contains('hidden'), true);
+    assert.equal(document.getElementById('boxRangeRow').classList.contains('hidden'), true);
+    assert.equal(document.getElementById('quantityRow').classList.contains('hidden'), false);
+    assert.equal(batch.disabled, true);
+    assert.equal(date.disabled, true);
+    assert.equal(first.disabled, true);
+    assert.equal(last.disabled, true);
+    assert.equal(quantity.disabled, false);
+    assert.equal(quantity.required, true);
+    assert.equal(quantity.value, '1');
+});
+
 test('print_jobs.html: downloadCodesTxt сохраняет токен и скачивает файл', async () => {
     const document = new FakeDocument();
     const product = document.add('selectedProductId', 'input');
@@ -143,7 +288,12 @@ test('print_jobs.html: downloadCodesTxt сохраняет токен и ска�
         return el;
     };
     const ctx = evalTemplateFunctions(
-        'print_jobs.html', ['detailToMessage', 'downloadCodesTxt'], model,
+        'print_jobs.html',
+        [
+            'detailToMessage', 'detectTemplateRequirements',
+            'getSelectedTemplateRequirements', 'getBoxRange', 'downloadCodesTxt',
+        ],
+        model,
     );
 
     const ok = await ctx.downloadCodesTxt();
@@ -246,7 +396,10 @@ test('print_jobs.html: downloadCodesTxt возвращает false и показ
     const alerts = [];
     const ctx = evalTemplateFunctions(
         'print_jobs.html',
-        ['detailToMessage', 'downloadCodesTxt'],
+        [
+            'detailToMessage', 'detectTemplateRequirements',
+            'getSelectedTemplateRequirements', 'getBoxRange', 'downloadCodesTxt',
+        ],
         {
             document,
             alert: (msg) => alerts.push(msg),

@@ -11,6 +11,7 @@
 """
 
 import asyncio
+from datetime import date
 from uuid import uuid4
 
 import httpx
@@ -212,6 +213,83 @@ def test_codes_txt_and_print_start_reuse_same_codes(http_env, monkeypatch):
         assert job.status == 'pending'
         assert job.boxes_count == 3
         assert job.task_payload is not None
+    finally:
+        client.close()
+
+
+def test_print_start_quantity_without_box_and_optional_fields(http_env, monkeypatch):
+    env = http_env
+    seed = env['seed']
+
+    async def make_static_template():
+        async with env['session_maker']() as session:
+            template = await session.get(CodeTemplate, seed['template'].id)
+            template.print_code = '^XA^FDСтатичная надпись^FS^XZ'
+            template.is_print_gtin_unit = False
+            await session.commit()
+
+    asyncio.run(make_static_template())
+    queue = _FakeQueue()
+    client = _client(env['session_maker'], seed['user'], queue=queue)
+    try:
+        r = client.post(
+            '/printing/start',
+            data={
+                'product_id': str(seed['product'].id),
+                'template_id': str(seed['template'].id),
+                'printer_id': str(seed['printer'].id),
+                'quantity': '4',
+            },
+        )
+        assert r.status_code == 303, r.text
+        assert r.headers['location'].startswith('/printing?success=')
+        assert len(queue.tasks) == 1
+        task = queue.tasks[0]
+        assert task.first_box == 1
+        assert task.boxes_count == 4
+        assert task.batch_number == '—'
+        assert task.marking_date == date.today()
+    finally:
+        client.close()
+
+
+def test_print_start_product_requirements_for_placeholders(http_env, monkeypatch):
+    env = http_env
+    seed = env['seed']
+
+    async def make_datamatrix_without_uuid():
+        async with env['session_maker']() as session:
+            product = await session.get(Product, seed['product'].id)
+            template = await session.get(CodeTemplate, seed['template'].id)
+            product.external_uuid = None
+            template.print_code = '^XA^FD{datamatrix}^FS^XZ'
+            template.is_print_gtin_unit = True
+            await session.commit()
+
+    asyncio.run(make_datamatrix_without_uuid())
+    queue = _FakeQueue()
+    client = _client(env['session_maker'], seed['user'], queue=queue)
+    try:
+        r = client.post('/printing/start', data=_print_form(seed))
+        assert r.status_code == 303
+        assert r.headers['location'].startswith('/printing?error=')
+        assert len(queue.tasks) == 0
+
+        async def make_uip_without_gtin_unit():
+            async with env['session_maker']() as session:
+                product = await session.get(Product, seed['product'].id)
+                template = await session.get(CodeTemplate, seed['template'].id)
+                product.external_uuid = f'uuid-{uuid4().hex}'
+                product.gtin_unit = None
+                template.print_code = '^XA^FD{UIP}^FS^XZ'
+                template.is_print_gtin_unit = False
+                await session.commit()
+
+        asyncio.run(make_uip_without_gtin_unit())
+        r2 = client.post('/printing/start', data=_print_form(seed))
+        assert r2.status_code == 303
+        assert r2.headers['location'].startswith('/printing?error=')
+        assert len(queue.tasks) == 0
     finally:
         client.close()
 

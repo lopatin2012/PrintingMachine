@@ -2976,6 +2976,33 @@ header .header-content {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
+.print-form-card .template-printer-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.print-form-card .template-printer-row > .form-group {
+    min-width: 0;
+    padding: 7px 8px;
+    border: 1px solid #dfe4f2;
+    border-radius: 8px;
+    background: #f7f9fd;
+}
+
+.print-form-card .quantity-row .form-group {
+    max-width: 220px;
+}
+
+.print-form-card .template-data-warning {
+    padding: 6px 9px;
+    border: 1px solid #f0c36d;
+    border-radius: 8px;
+    background: #fff8e1;
+    color: #7a5600;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
 .print-form-card .compact-boxes {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
     gap: 8px;
@@ -3187,6 +3214,10 @@ header .header-content {
 }
 
 @media (max-width: 480px) {
+    .print-form-card .template-printer-row {
+        grid-template-columns: 1fr;
+    }
+
     .print-form-card .compact-boxes {
         grid-template-columns: 1fr 1fr;
     }
