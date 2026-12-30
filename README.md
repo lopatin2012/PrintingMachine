@@ -1,5 +1,11 @@
 # PrintingMachine
 
+[![CI](https://github.com/lopatin2012/PrintingMachine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lopatin2012/PrintingMachine/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+
 Микросервис централизованного управления промышленной печатью **групповых этикеток** (GTIN групповой упаковки) на термопринтерах Zebra/TSC, поддерживающих язык **ZPL**, построенный на FastAPI.
 
 Проект автоматизирует процесс маркировки продукции на производственных и складских линиях: от регистрации цехов, линий и принтеров до формирования заданий на печать партии коробок со штрихкодами GS1-128, асинхронной отправки этикеток на принтеры и ведения журнала заданий.
@@ -53,6 +59,18 @@
 
 ---
 
+## Скриншоты
+
+### Страница печати этикеток
+
+![Страница печати этикеток](docs/screenshots/printing-page.png)
+
+### Параметры печати и предпросмотр этикетки
+
+![Параметры печати и предпросмотр этикетки](docs/screenshots/printing-modal.png)
+
+---
+
 ## Технологический стек
 
 | Слой | Технологии |
@@ -65,6 +83,35 @@
 | DataMatrix | собственный ECC200-рендерер, `pystrich` (GS1/FNC1), `pylibdmtx` |
 | Интерфейс | Jinja2, HTML/CSS/JS |
 | Тесты/CI | pytest, ruff, GitHub Actions + PostgreSQL 16 |
+
+---
+
+## Архитектура
+
+```mermaid
+flowchart LR
+    UI["Браузер<br/>Jinja2 + HTML/CSS/JS"]
+    API["FastAPI<br/>routers/*"]
+    DB[("PostgreSQL<br/>SQLAlchemy async + Alembic")]
+    SERVICES["Сервисы<br/>очередь, превью, DataMatrix, УИП, коды"]
+    QUEUE["PrinterQueue<br/>asyncio-воркеры по принтерам"]
+    DRIVERS["Драйверы принтеров<br/>Zebra / TSC / Generic ZPL"]
+    PREVIEW["Предпросмотр<br/>Labelary → zplr → Pillow"]
+    EXTERNAL["Внешние сервисы<br/>Codes Service / УИП"]
+    PRINTERS["Промышленные принтеры<br/>Zebra / TSC / ZPL-совместимые"]
+
+    UI -->|HTTP / JWT cookie| API
+    API --> SERVICES
+    API --> DB
+    SERVICES --> DB
+    SERVICES --> QUEUE
+    QUEUE --> DB
+    QUEUE --> DRIVERS
+    DRIVERS -->|TCP 9100| PRINTERS
+    SERVICES --> PREVIEW
+    SERVICES --> EXTERNAL
+    API -->|PDF / TXT| UI
+```
 
 ---
 
@@ -607,3 +654,9 @@ python -m pytest tests/integration/test_external_contracts.py -v
 * запуск и остановка сервиса и очереди печати;
 * инициализация БД;
 * события печати: создание задания, отправка этикеток, ошибки сети, повторные попытки, отмена.
+
+---
+
+## Лицензия
+
+Проект распространяется под лицензией [MIT](LICENSE).
