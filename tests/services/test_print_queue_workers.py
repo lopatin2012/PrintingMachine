@@ -135,6 +135,163 @@ def test_worker_created_lazily_per_printer():
     asyncio.run(scenario())
 
 
+def test_requeued_task_stays_cancellable():
+    """Задание после повтора остаётся в отслеживании и его можно отменить."""
+
+    async def scenario():
+        queue = PrinterQueue(db_getter=lambda: None)
+        queue._running = True
+
+        task = _make_task('10.0.0.1')
+        task.max_retries = 3
+        attempts = []
+        second_started = asyncio.Event()
+        release = asyncio.Event()
+        failed_dispatches = []
+
+        async def process(t, db):
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise RuntimeError('сбой')
+            second_started.set()
+            await release.wait()
+
+        _patch(queue, process)
+
+        async def fake_clear(*args, **kwargs):
+            return True
+
+        queue._cancel_printer_queue = fake_clear
+
+        async def fake_mark_failed(*args, **kwargs):
+            failed_dispatches.append(args)
+
+        queue._mark_job_failed = fake_mark_failed
+
+        async def fake_mark_cancelled_isolated(*args, **kwargs):
+            return None
+
+        queue._mark_job_cancelled_isolated = fake_mark_cancelled_isolated
+
+        await queue.enqueue(task)
+        await asyncio.wait_for(second_started.wait(), timeout=2.0)
+
+        assert str(task.job_id) in queue._active_tasks
+        assert await queue.cancel_task(task.job_id) is True
+        assert queue._is_cancelled(task)
+
+        release.set()
+        await asyncio.sleep(0.05)
+        assert failed_dispatches == []
+        await queue.stop()
+
+    asyncio.run(scenario())
+
+
+def test_cancel_queued_task_does_not_clear_printer_queue():
+    """Отмена ждущего задания не шлёт очистку очереди на принтер."""
+
+    async def scenario():
+        queue = PrinterQueue(db_getter=lambda: None)
+        queue._running = True
+
+        t1 = _make_task('10.0.0.1')
+        t2 = _make_task('10.0.0.1')
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def process(task, db):
+            if task is t1:
+                started.set()
+                await release.wait()
+
+        _patch(queue, process)
+
+        cleared = []
+
+        async def fake_clear(ip, port, printer_type='zebra'):
+            cleared.append((ip, port))
+            return True
+
+        queue._cancel_printer_queue = fake_clear
+
+        await queue.enqueue(t1)
+        await queue.enqueue(t2)
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+
+        assert await queue.cancel_task(t2.job_id) is True
+        assert t2.cancelled and not t1.cancelled
+        assert cleared == []
+
+        assert await queue.cancel_task(t1.job_id) is True
+        assert cleared == [('10.0.0.1', 9100)]
+
+        release.set()
+        await asyncio.sleep(0.05)
+        await queue.stop()
+
+    asyncio.run(scenario())
+
+
+def test_process_task_honors_cancelled_before_processing():
+    """Отменённое задание из очереди не переводится в processing."""
+    from types import SimpleNamespace
+
+    job = SimpleNamespace(
+        id=uuid4(),
+        status='pending',
+        printed_count=0,
+        error_message=None,
+    )
+
+    class FakeDB:
+        def __init__(self):
+            self.statuses_on_commit = []
+
+        async def get(self, model, job_id):
+            return job
+
+        async def commit(self):
+            self.statuses_on_commit.append(job.status)
+
+    db = FakeDB()
+    queue = PrinterQueue(db_getter=lambda: None)
+    task = _make_task('10.0.0.1')
+    task.cancelled = True
+
+    asyncio.run(queue._process_task(task, db))
+
+    assert job.status == 'cancelled'
+    assert job.error_message == 'Остановлено оператором'
+    assert db.statuses_on_commit == ['cancelled']
+
+
+def test_wait_for_formats_consumption_stops_when_printer_unreachable(monkeypatch):
+    """Бесконечное ожидание статуса недоступного принтера ограничено."""
+    import services.print_queue as pq
+
+    monkeypatch.setattr(pq, 'MAX_UNREACHABLE_WAITS', 2)
+    monkeypatch.setattr(pq, 'BUFFER_CHECK_INTERVAL', 0)
+
+    async def scenario():
+        queue = PrinterQueue(db_getter=lambda: None)
+        task = _make_task('10.0.0.1')
+
+        async def query_status(*args, **kwargs):
+            return {'ok': False, 'error': 'Timeout'}
+
+        queue._query_status = query_status
+
+        try:
+            await queue._wait_for_formats_consumption(task, 0)
+        except ConnectionError as e:
+            assert 'статус принтера' in str(e)
+        else:
+            raise AssertionError('ожидалась ошибка ConnectionError')
+
+    asyncio.run(scenario())
+
+
 if __name__ == '__main__':
     import pytest
 

@@ -145,6 +145,8 @@ class PrintTask:
     label_layout: Optional[LabelLayout] = None
     retries: int = 0
     max_retries: int = 10
+    # Флаг отмены задания оператором (не зависит от числа повторов).
+    cancelled: bool = False
     created_at: datetime = field(default_factory=datetime.now)
     printed_count: int = field(default=0, init=False, repr=False)
     # База пробега ~!@ в начале задания (для контроля очереди аппликатора).
@@ -215,7 +217,10 @@ class PrinterQueue:
         # Очередь и воркер на каждый принтер (ключ — "ip:port").
         self._queues: dict[str, asyncio.Queue[PrintTask]] = {}
         self._workers: dict[str, asyncio.Task] = {}
+        # Все задания в памяти: и ожидающие в очереди, и выполняющиеся.
         self._active_tasks: dict[str, PrintTask] = {}
+        # Задание, которое воркер принтера обрабатывает прямо сейчас.
+        self._current_tasks: dict[str, PrintTask] = {}
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -311,14 +316,24 @@ class PrinterQueue:
             logger.info("Запущен воркер очереди для принтера %s", key)
 
     async def cancel_task(self, job_id: UUID) -> bool:
-        """Пометить задание как отменённое и сбросить очередь принтера."""
+        """Пометить задание как отменённое.
+
+        Если задание сейчас печатается — дополнительно очищаем очередь
+        принтера. Для задания, которое только ждёт в очереди, принтер не
+        трогаем (иначе можно стереть этикетки идущего перед ним задания):
+        воркер сам пропустит отменённое задание, когда до него дойдёт.
+        """
         task = self._active_tasks.get(str(job_id))
-        if task:
-            task.max_retries = -1  # флаг отмены
+        if not task:
+            return False
+        task.cancelled = True
+        # Совместимость со старой проверкой флага отмены.
+        task.max_retries = -1
+        key = self._printer_key(task.printer_ip, task.printer_port)
+        if self._current_tasks.get(key) is task:
             await self._cancel_printer_queue(task.printer_ip, task.printer_port, task.printer_type)
-            logger.info("Задание %s помечено как отменённое", job_id)
-            return True
-        return False
+        logger.info("Задание %s помечено как отменённое", job_id)
+        return True
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -343,7 +358,7 @@ class PrinterQueue:
         return result.get('success', False)
 
     def _is_cancelled(self, task: PrintTask) -> bool:
-        return task.max_retries < 0
+        return getattr(task, 'cancelled', False) or task.max_retries < 0
 
     async def _get_db(self) -> tuple[AsyncSession, any]:
         gen = self.db_getter()
@@ -370,18 +385,25 @@ class PrinterQueue:
                 continue
 
             db, gen = None, None
+            requeued = False
+            self._current_tasks[key] = task
             try:
                 db, gen = await self._get_db()
                 await self._process_task(task, db)
             except asyncio.CancelledError:
                 queue.put_nowait(task)
+                requeued = True
                 raise
             except Exception as e:
                 logger.exception("Ошибка в воркере %s при обработке %s: %s", name, task.job_id, e)
-                if task.retries < task.max_retries and not self._is_cancelled(task):
+                if self._is_cancelled(task):
+                    # Отменённое задание не должно становиться failed.
+                    await self._mark_job_cancelled_isolated(task.job_id, task.printed_count)
+                elif task.retries < task.max_retries:
                     task.retries += 1
                     task.created_at = datetime.now()
                     await queue.put(task)
+                    requeued = True
                     logger.warning(
                         "Задание %s возвращено в очередь (попытка %d)",
                         task.job_id,
@@ -390,9 +412,14 @@ class PrinterQueue:
                 else:
                     await self._mark_job_failed(task.job_id, str(e), task.printed_count)
             finally:
+                if self._current_tasks.get(key) is task:
+                    self._current_tasks.pop(key, None)
                 if db is not None:
                     await self._close_db(db, gen)
-                self._active_tasks.pop(str(task.job_id), None)
+                # Задание, возвращённое в очередь на повтор, остаётся
+                # отслеживаемым: иначе его нельзя будет отменить.
+                if not requeued:
+                    self._active_tasks.pop(str(task.job_id), None)
                 queue.task_done()
 
     # ------------------------------------------------------------------
@@ -406,6 +433,12 @@ class PrinterQueue:
         job = await db.get(PrintJob, task.job_id)
         if not job:
             logger.error("Задание %s не найдено в БД", job_id_str)
+            return
+
+        # Отменённое задание (пока ждало в очереди или было возвращено на
+        # повтор) нельзя снова переводить в processing.
+        if self._is_cancelled(task):
+            await self._mark_job_cancelled(task.job_id, db, task.printed_count)
             return
 
         job.status = 'processing'
@@ -755,6 +788,12 @@ class PrinterQueue:
             if batch_conn is not None:
                 await asyncio.to_thread(batch_conn.close)
 
+        # Между последней проверкой в цикле и завершением задание могли
+        # успеть отменить — не перезаписываем cancelled на completed.
+        if self._is_cancelled(task):
+            await self._mark_job_cancelled(task.job_id, db, task.printed_count)
+            return
+
         job.status = 'completed'
         job.completed_at = datetime.now()
         job.printed_count = task.boxes_count
@@ -920,6 +959,7 @@ class PrinterQueue:
         max_ahead = max(0, buffer_limit - batch_size)
         stall_warned = False
         stall_since = time.monotonic()
+        unreachable_checks = 0
 
         while True:
             if self._is_cancelled(task):
@@ -931,9 +971,19 @@ class PrinterQueue:
                 timeout=2.0 if sock is not None else 1.0,
             )
             if not status.get('ok'):
-                # Принтер/сеть недоступны — ждём и пробуем снова.
+                # Принтер/сеть недоступны — ждём и пробуем снова, но не
+                # бесконечно: внешний цикл переподключения/ожидания должен
+                # получить управление (иначе задание «висит» вечно).
+                unreachable_checks += 1
+                if unreachable_checks > MAX_UNREACHABLE_WAITS:
+                    raise ConnectionError(
+                        f"Не удалось получить статус принтера {printer_addr} "
+                        f"(подряд {unreachable_checks} попыток): "
+                        f"{status.get('error')}"
+                    )
                 await asyncio.sleep(BUFFER_CHECK_INTERVAL)
                 continue
+            unreachable_checks = 0
             if status.get('paused'):
                 raise ConnectionError("Принтер перешёл в паузу во время печати")
             if status.get('partial_format'):
@@ -1066,6 +1116,17 @@ class PrinterQueue:
     # ------------------------------------------------------------------
     # DB status helpers
     # ------------------------------------------------------------------
+
+    async def _mark_job_cancelled_isolated(self, job_id: UUID, printed_count: int = 0):
+        """Отметить задание отменённым в отдельной сессии (если своей нет)."""
+        try:
+            db, gen = await self._get_db()
+            try:
+                await self._mark_job_cancelled(job_id, db, printed_count)
+            finally:
+                await self._close_db(db, gen)
+        except Exception as e:
+            logger.error("Не удалось обновить статус задания %s: %s", job_id, e)
 
     async def _mark_job_failed(self, job_id: UUID, error: str, printed_count: int = 0):
         try:

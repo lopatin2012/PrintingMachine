@@ -500,21 +500,27 @@ async def stop_print_job(
 
     printer_queue = request.app.state.printer_queue
 
-    # Пробуем отменить через очередь
-    if printer_queue and await printer_queue.cancel_task(job_id):
-        return JSONResponse(
-            {
-                "success": True,
-                "message": "Команда остановки отправлена в очередь. Задание будет остановлено после текущей этикетки.",
-            }
-        )
+    # Сигнал в очередь: активное задание остановится на ближайшей проверке.
+    in_queue = bool(printer_queue and await printer_queue.cancel_task(job_id))
 
-    # Если задание не нашлось в очереди — обновляем БД напрямую
+    # Статус в БД обновляем сразу, не дожидаясь воркера: иначе отменённое
+    # задание продолжает висеть в интерфейсе (например, если воркер занят
+    # другим заданием) и его нельзя повторить отменить.
     job.status = 'cancelled'
     job.error_message = 'Остановлено оператором'
     job.task_payload = None
     await db.commit()
-    return JSONResponse({"success": True, "message": "Задание остановлено (обновление БД)."})
+
+    return JSONResponse(
+        {
+            "success": True,
+            "message": (
+                "Команда остановки отправлена в очередь. Задание будет остановлено после текущей этикетки."
+                if in_queue
+                else "Задание остановлено (обновление БД)."
+            ),
+        }
+    )
 
 
 @router.get('/api/printing/jobs/user')
